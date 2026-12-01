@@ -7,6 +7,7 @@ import {createHandler} from '../src/worker.js';
 import {safeWebUrl,readableQuote,searchOfficialInternet} from '../src/internet.js';
 import {validateClaim} from '../src/claim-result.js';
 import {sqliteBinding} from './sqlite.mjs';
+import {postgresBinding} from '../src/postgres-db.js';
 import {accessDestination,guestPath,signInPath} from '../public/entrance.js';
 
 const db = new DatabaseSync(':memory:');
@@ -418,3 +419,36 @@ for (const [query,expectedSource] of campusQueries) {
 assert.ok(selectEvidence(official,'Bolehkah rumah kos dijual saat masih disewa mahasiswa?').some(row=>row.sourceId==='hukum-sewa-hunian'));
 assert.ok(selectEvidence(official,'Bagaimana perlindungan hak cipta dan paten karya prototipe?').some(row=>row.sourceId==='hukum-paten-2024'));
 console.log('Lulus: basis data kampus (lab, UKM, TAK, akademik), hukum nasional, dan stemming Indonesia.');
+
+const pgCalls = [];
+let pgFailBatch = false;
+const pgPool = {
+  async query(sql,args = []) {
+    pgCalls.push({sql,args});
+    return {rows:[{email:'editor@gmail.com',role:'editor'}],rowCount:1};
+  },
+  async connect() {
+    return {
+      async query(sql,args = []) {
+        if (pgFailBatch && sql !== 'BEGIN' && sql !== 'ROLLBACK') throw new Error('boom');
+        pgCalls.push({tx:true,sql,args});
+        return {rows:[],rowCount:1};
+      },
+      release() { pgCalls.push({released:true}); }
+    };
+  }
+};
+const pg = postgresBinding(pgPool);
+const pgRow = await pg.prepare("SELECT role FROM cms_roles WHERE email=? AND note='tanda?'").bind('editor@gmail.com').first();
+assert.equal(pgRow.role,'editor');
+assert.equal(pgCalls[0].sql,"SELECT role FROM cms_roles WHERE email=$1 AND note='tanda?'");
+const pgIgnored = await pg.prepare("INSERT OR IGNORE INTO editorial_versions (source_id,revision,state,data,updated_by) SELECT CAST(? AS TEXT),1,'draft',CAST(? AS TEXT),CAST(? AS TEXT) WHERE NOT EXISTS (SELECT 1 FROM editorial_versions WHERE source_id=?)").bind('a','{}','u','a').run();
+assert.equal(pgIgnored.meta.changes,1);
+assert.match(pgCalls[1].sql,/^\s*INSERT INTO editorial_versions .* WHERE NOT EXISTS \(SELECT 1 FROM editorial_versions WHERE source_id=\$4\) ON CONFLICT DO NOTHING$/);
+const pgBatch = await pg.batch([pg.prepare('DELETE FROM ai_usage WHERE bucket < ?').bind(10),pg.prepare('INSERT INTO ai_usage VALUES (?,?,1)').bind('u',10)]);
+assert.equal(pgBatch[1].meta.changes,1);
+assert.deepEqual(pgCalls.slice(-5).map(c=>c.sql||c.released),['BEGIN','DELETE FROM ai_usage WHERE bucket < $1','INSERT INTO ai_usage VALUES ($1,$2,1)','COMMIT',true]);
+pgFailBatch = true;
+await assert.rejects(() => pg.batch([pg.prepare('DELETE FROM ai_usage WHERE bucket < ?').bind(5)]), /boom/);
+assert.ok(pgCalls.some(c=>c.sql==='ROLLBACK'));
+console.log('Lulus: adaptor PostgreSQL, penomoran parameter, dan transaksi batch.');

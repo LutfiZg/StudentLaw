@@ -133,7 +133,7 @@ async function cms(request,env) {
     const seed = seedById.get(id);
     const draft = validateSource({...seed,indexed:Boolean(seed?.quote)});
     if (!seed || !draft) return fail('Rujukan katalog tidak dapat dibuat menjadi draf.',400);
-    const result = await db.prepare("INSERT OR IGNORE INTO editorial_versions (source_id,revision,state,data,updated_by) SELECT ?,1,'draft',?,? WHERE NOT EXISTS (SELECT 1 FROM editorial_versions WHERE source_id=?)")
+    const result = await db.prepare("INSERT OR IGNORE INTO editorial_versions (source_id,revision,state,data,updated_by) SELECT CAST(? AS TEXT),1,'draft',CAST(? AS TEXT),CAST(? AS TEXT) WHERE NOT EXISTS (SELECT 1 FROM editorial_versions WHERE source_id=?)")
       .bind(id,JSON.stringify(draft),person.id,id).run();
     return changed(result);
   }
@@ -240,7 +240,7 @@ async function claimQuota(db,person,request,secret,clientIp = '') {
   const limit = person.id ? 12 : 5;
   if (!db) return person.id || secret ? claimMemoryQuota(actor,bucket,limit,secret) : false;
   const increment = (id,max) => db.prepare(`INSERT INTO ai_usage (actor,bucket,attempts) VALUES (?,?,1)
-    ON CONFLICT(actor,bucket) DO UPDATE SET attempts=attempts+1 WHERE attempts<?`).bind(id,bucket,max);
+    ON CONFLICT(actor,bucket) DO UPDATE SET attempts=ai_usage.attempts+1 WHERE ai_usage.attempts<?`).bind(id,bucket,max);
   const results = await db.batch([
     db.prepare('DELETE FROM ai_usage WHERE bucket < ?').bind(bucket - 2),
     increment(actor,limit)

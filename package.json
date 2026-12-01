@@ -6,7 +6,12 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
-    "check": "node --check public/app.js && node --check src/worker.js && node --check scripts/dev.mjs && node scripts/verify.mjs"
+    "check": "node --check public/app.js && node --check src/worker.js && node --check src/postgres-db.js && node --check netlify/functions/studentlaw.mjs && node --check scripts/dev.mjs && node scripts/verify.mjs"
   },
-  "engines": { "node": ">=24" }
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@netlify/database": "^2.0.4"
+  }
 }

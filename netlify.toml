@@ -3,17 +3,8 @@
 [build]
   publish = "public"
 
-[[edge_functions]]
-  path = "/api/*"
-  function = "studentlaw"
-
-[[edge_functions]]
-  path = "/auth/*"
-  function = "studentlaw"
-
-[[edge_functions]]
-  path = "/simulasi/*"
-  function = "studentlaw"
+[functions]
+  node_bundler = "esbuild"
 
 [[redirects]]
   from = "/*"
