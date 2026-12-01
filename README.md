@@ -16,7 +16,7 @@ Salin `.env.example` ke `.env` jika perlu menguji konfigurasi server. Jalankan `
 
 ## Analisis dan privasi
 
-Atur `AI_ENABLED`, `AI_API_URL`, `AI_API_KEY`, dan `AI_MODEL` di lingkungan server. Kunci harus berupa secret server. Untuk mengizinkan penggunaan AI oleh tamu, atur `AI_GUEST_ENABLED=true` dan rahasia `AI_QUOTA_SECRET`. Konfigurasi yang didukung memakai endpoint BozRouter Chat Completions dan model yang ditetapkan di `AI_MODEL`. Jangan letakkan secret di repositori, log, atau kode yang dimuat browser.
+Atur `AI_ENABLED`, `AI_API_URL`, `AI_API_KEY`, dan `AI_MODEL` di lingkungan server. Kunci harus berupa secret server. Untuk mengizinkan penggunaan AI oleh tamu, atur `AI_GUEST_ENABLED=true` dan rahasia `AI_QUOTA_SECRET`. Konfigurasi yang didukung memakai endpoint Chat Completions standar dan model yang ditetapkan di `AI_MODEL`. Jangan letakkan secret di repositori, log, atau kode yang dimuat browser.
 
 Analisis hanya dimulai sesudah pengguna menyetujui pengiriman pertanyaan, konteks minimum, dan bukti ke penyedia AI. Hasil mengikuti kontrak KT1–KT3 beserta ID bukti yang divalidasi server. Rujukan terkurasi diambil dari D1, dengan katalog bawaan sebagai pemulihan jika penyimpanan belum tersedia. Basis data awal diisi idempoten setelah migrasi schema. Jawaban tanpa bukti dapat dihentikan sebelum memanggil penyedia. Setiap ID rujukan yang dikembalikan model harus cocok dengan bukti server. Batas permintaan memakai penghitung tanpa menyimpan pertanyaan. Catatan, pilihan sumber, jawaban konfirmasi, dan draf berada di memori halaman.
 

@@ -1,5 +1,5 @@
 import {mkdir,readdir,readFile,rm,writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join,sep} from 'node:path';
 import {assetTypes} from './mime.mjs';
 
 const googleAuth = await readFile('src/google-auth.js','utf8');
@@ -10,13 +10,13 @@ const claimResult = await readFile('src/claim-result.js','utf8');
 const sources = await readFile('public/sources.js','utf8');
 const law = await readFile('public/law.js','utf8');
 const catalogue = await readFile('public/catalogue.js','utf8');
-const removeModuleSyntax = code => code.replace(/^import .+;\n/gm, '').replace(/^export /gm,'');
+const removeModuleSyntax = code => code.replace(/^import .+;\r?\n/gm, '').replace(/^export /gm,'');
 const manifest = await readFile('.openai/hosting.json','utf8');
 const resources = {};
 for (const path of await readdir('public',{recursive:true})) {
   const type = assetTypes[path.split('.').at(-1)];
   if (!type) continue;
-  resources['/' + path] = {type, data:(await readFile(join('public',path))).toString('base64')};
+  resources['/' + path.split(sep).join('/')] = {type, data:(await readFile(join('public',path))).toString('base64')};
 }
 const bundled = [
   removeModuleSyntax(sources),

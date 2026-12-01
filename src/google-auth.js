@@ -14,16 +14,20 @@ const googleFlowAge = 600;
 const googleSessionAge = 8 * 60 * 60;
 let googlePublicKeys = {keys:[],until:0};
 
+const googleSessionCookieName = config => config.localHttp ? 'studentlaw-google' : googleCookie;
+const googleFlowCookieName = config => config.localHttp ? 'studentlaw-google-flow' : googleFlowCookie;
+
 export function googleSettings(env) {
   try {
     const clientId = String(env.GOOGLE_CLIENT_ID ?? '').trim();
     const clientSecret = String(env.GOOGLE_CLIENT_SECRET ?? '').trim();
     const sessionSecret = String(env.GOOGLE_SESSION_SECRET ?? '').trim();
     const callback = new URL(env.GOOGLE_REDIRECT_URI);
+    const localHttp = callback.protocol === 'http:' && ['localhost','127.0.0.1'].includes(callback.hostname);
     if (!/^[a-z0-9._-]+\.apps\.googleusercontent\.com$/i.test(clientId) || !clientSecret || sessionSecret.length < 32 ||
-        callback.protocol!=='https:' || callback.pathname!==googleCallbackPath || callback.search || callback.hash ||
+        (!localHttp && callback.protocol!=='https:') || callback.pathname!==googleCallbackPath || callback.search || callback.hash ||
         callback.username || callback.password) return null;
-    return {clientId,clientSecret,sessionSecret,callback};
+    return {clientId,clientSecret,sessionSecret,callback,localHttp};
   } catch { return null; }
 }
 
@@ -68,7 +72,7 @@ async function googleUnseal(config,purpose,cookie) {
 }
 
 export async function googleSessionIdentity(request,config) {
-  const claims = await googleUnseal(config,'session',googleCookieValue(request,googleCookie));
+  const claims = await googleUnseal(config,'session',googleCookieValue(request,googleSessionCookieName(config)));
   if (!claims?.sub || !claims?.email) return googleIdentityEmpty;
   return {id:'google:' + claims.sub,email:claims.email,name:claims.name,authoritative:claims.authoritative===true};
 }
@@ -114,8 +118,8 @@ async function verifyGoogleToken(token,config,nonce) {
     authoritative:email.endsWith('@gmail.com') || Boolean(hostedDomain)};
 }
 
-function googleCookieHeader(name,value,maxAge) {
-  return name + '=' + value + '; Path=/; Max-Age=' + maxAge + '; Secure; HttpOnly; SameSite=Lax';
+function googleCookieHeader(name,value,maxAge,secure = true) {
+  return name + '=' + value + '; Path=/; Max-Age=' + maxAge + (secure ? '; Secure' : '') + '; HttpOnly; SameSite=Lax';
 }
 
 function googleRedirect(location,cookies = []) {
@@ -129,10 +133,13 @@ export async function handleGoogleAuth(request,env) {
   const config = googleSettings(env);
   const role = googleRole(url.searchParams.get('peran'));
   if (!config || config.callback.origin!==url.origin) return googleRedirect('/masuk?peran=' + role + '&status=google-belum-aktif');
+  const sessionKey = googleSessionCookieName(config);
+  const flowKey = googleFlowCookieName(config);
+  const secureCookie = !config.localHttp;
   if (url.pathname===googleLogoutPath) {
     if (request.method!=='POST') return new Response(null,{status:405,headers:{Allow:'POST','Cache-Control':'no-store'}});
     if (request.headers.get('origin')!==url.origin) return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});
-    return googleRedirect('/',[googleCookieHeader(googleCookie,'',0),googleCookieHeader(googleFlowCookie,'',0)]);
+    return googleRedirect('/',[googleCookieHeader(sessionKey,'',0,secureCookie),googleCookieHeader(flowKey,'',0,secureCookie)]);
   }
   if (request.method!=='GET') return new Response(null,{status:405,headers:{Allow:'GET','Cache-Control':'no-store'}});
   if (url.pathname===googleLoginPath) {
@@ -144,12 +151,12 @@ export async function handleGoogleAuth(request,env) {
     const address = new URL('/o/oauth2/v2/auth',googleIssuer);
     address.search = new URLSearchParams({client_id:config.clientId,redirect_uri:config.callback.href,response_type:'code',
       scope:'openid email profile',state,nonce,code_challenge:challenge,code_challenge_method:'S256',prompt:'select_account'});
-    return googleRedirect(address.href,[googleCookieHeader(googleFlowCookie,stored,googleFlowAge)]);
+    return googleRedirect(address.href,[googleCookieHeader(flowKey,stored,googleFlowAge,secureCookie)]);
   }
   if (url.pathname!==googleCallbackPath) return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
 
-  const clearFlow = googleCookieHeader(googleFlowCookie,'',0);
-  const flow = await googleUnseal(config,'flow',googleCookieValue(request,googleFlowCookie));
+  const clearFlow = googleCookieHeader(flowKey,'',0,secureCookie);
+  const flow = await googleUnseal(config,'flow',googleCookieValue(request,flowKey));
   const code = url.searchParams.get('code');
   const callbackRole = googleRole(flow?.role);
   const failed = () => googleRedirect('/masuk?peran=' + callbackRole + '&status=google-gagal',[clearFlow]);
@@ -163,6 +170,6 @@ export async function handleGoogleAuth(request,env) {
     const token = await exchange.json();
     const identity = await verifyGoogleToken(token.id_token,config,flow.nonce);
     const session = await googleSeal(config,'session',identity,googleSessionAge);
-    return googleRedirect('/masuk/lanjut?peran=' + callbackRole,[clearFlow,googleCookieHeader(googleCookie,session,googleSessionAge)]);
+    return googleRedirect('/masuk/lanjut?peran=' + callbackRole,[clearFlow,googleCookieHeader(sessionKey,session,googleSessionAge,secureCookie)]);
   } catch { return failed(); }
 }

@@ -126,23 +126,59 @@ export const services = [
   {id:'puti',name:'Direktorat Pusat Teknologi Informasi',short:'Direktorat Pusat Teknologi Informasi',icon:'shield',scope:'Universitas Telkom',
     description:'Rujukan kebijakan privasi layanan web dan kanal Direktorat PuTI.',url:'https://it.telkomuniversity.ac.id/regulasi-website/kebijakan-privasi/',checked:'2026-11-30',topics:'privasi data pribadi foto publikas hukum persetujuan'},
   {id:'finance',name:'Direktorat Keuangan',short:'Direktorat Keuangan',icon:'building',scope:'Universitas Telkom',
-    description:'Temukan formulir dan ketentuan untuk administrasi keuangan mahasiswa.',url:'https://finance.telkomuniversity.ac.id/index.php/dokumen',checked:'2026-11-30',topics:'bayar bpp tagihan biaya keuangan status tarif ukt'},
+    description:'Temukan formulir, penundaan/cicilan BPP, dan ketentuan administrasi keuangan mahasiswa.',url:'https://finance.telkomuniversity.ac.id/index.php/dokumen',checked:'2026-12-01',topics:'bayar bpp tagihan biaya keuangan status tarif ukt cicilan penundaan'},
+  {id:'labs',name:'Laboratorium Fakultas (IFLAB & Lab FIT/Fakultas)',short:'Pengelola Laboratorium Fakultas',icon:'building',scope:'Universitas Telkom',
+    description:'Lihat informasi praktikum, alat laboratorium, riset, serta rekrutmen asisten praktikum/asisten laboratorium.',url:'https://informatics.labs.telkomuniversity.ac.id/',checked:'2026-12-01',topics:'laboratorium lab praktikum aslab asprak riset studio bengkel simlabfit iflab'},
+  {id:'orgs',name:'Portal Organisasi & UKM Kemahasiswaan',short:'Organisasi Kemahasiswaan Tel-U',icon:'people',scope:'Universitas Telkom',
+    description:'Jelajahi daftar 52 Unit Kegiatan Mahasiswa (UKM), BEM, DPM, Himpunan Mahasiswa, dan kanal aktivitas organisasi.',url:'https://orgs.telkomuniversity.ac.id/',checked:'2026-12-01',topics:'ukm organisasi ormawa bem dpm himpunan hima ekstrakurikuler klub kesenian olahraga penalaran kerohanian sosial'},
+  {id:'lac',name:'Language Center (LaC) Telkom University',short:'Telkom University Language Center',icon:'graduation',scope:'Universitas Telkom',
+    description:'Informasi jadwal tes kecakapan bahasa Inggris EPrT, ECCT, EPrT MABA gratis, dan penyetaraan sertifikat bahasa.',url:'https://lac.telkomuniversity.ac.id/layanan/tes-bahasa/eprt/',checked:'2026-12-01',topics:'eprt ecct toefl bahasa inggris lac pusat bahasa sidang wisuda'},
+  {id:'cdc',name:'Career Development Center (CDC)',short:'Career Development Center Tel-U',icon:'graduation',scope:'Universitas Telkom',
+    description:'Konseling karier, Career Ready Bootcamp, Tel-U Career Days, serta informasi lowongan kerja dan magang.',url:'https://cdc.telkomuniversity.ac.id/',checked:'2026-12-01',topics:'karier cdc kerja loker job fair alumni cv bootcamp'},
+  {id:'btp',name:'Bandung Techno Park (BTP)',short:'Bandung Techno Park Tel-U',icon:'building',scope:'Universitas Telkom',
+    description:'Layanan pengelolaan Kekayaan Intelektual (HKI/Paten), inkubasi bisnis startup mahasiswa, makerspace, dan tenant.',url:'https://btp.telkomuniversity.ac.id/',checked:'2026-12-01',topics:'btp startup inkubator hki paten inovasi makerspace tenant'},
+  {id:'asrama',name:'Telkom University Students Dormitory (Asrama)',short:'Pengelola Asrama Telkom University',icon:'building',scope:'Asrama Mahasiswa Telkom University',
+    description:'Informasi hunian asrama tahun pertama, pembinaan ASAS, Senior Residents, fasilitas kamar, dan tata tertib.',url:'https://dormitory.telkomuniversity.ac.id/',checked:'2026-12-01',topics:'asrama dormitory dorm maba senior resident tata tertib jam malam'},
+  {id:'ppkpt',name:'Satgas PPKPT Telkom University',short:'Satgas PPKPT Telkom University',icon:'shield',scope:'Universitas Telkom',
+    description:'Kanal pelaporan rahasia dan pendampingan pencegahan serta penanganan kekerasan, perundungan, dan perpeloncoan (WA 0813-2332-3677 / ppks@telkomuniversity.ac.id).',url:'https://telkomuniversity.ac.id/menciptakan-ruang-aman-di-kampus-ini-prosedur-resmi-pelaporan-dan-penanganan-segala-bentuk-kekerasan-di-telkom-university/',checked:'2026-12-01',topics:'ppkpt ppks bullying perundungan pelecehan kekerasan perpeloncoan lapor aduan'},
+  {id:'klinik',name:'Klinik Pratama TelkoMedika & Layanan Kesehatan',short:'Klinik TelkoMedika Kampus',icon:'heart',scope:'Universitas Telkom',
+    description:'Layanan pemeriksaan kesehatan dokter umum, poli gigi, farmasi, darurat, ambulans, dan koordinasi asuransi mahasiswa.',url:'https://studentaffairs.telkomuniversity.ac.id/kesejahteraan-mahasiswa/',checked:'2026-12-01',topics:'telkomedika klinik dokter gigi kesehatan sakit ambulans asuransi'},
+  {id:'smb',name:'Admisi & Beasiswa (SMB Telkom University)',short:'Admisi & Beasiswa Tel-U',icon:'graduation',scope:'Bandung · Jakarta · Surabaya · Purwokerto',
+    description:'Informasi skema beasiswa Unggulan, Prestasi, KIP-Kuliah, serta rincian UP3/SDP2/BPP kampus utama dan cabang.',url:'https://smb.telkomuniversity.ac.id/',checked:'2026-12-01',topics:'beasiswa kip kuliah prestasi unggulan up3 sdp2 admisi jakarta surabaya purwokerto'},
+  {id:'lms',name:'CeLOE LMS (Center of e-Learning)',short:'Pengelola CeLOE LMS Tel-U',icon:'headphones',scope:'Universitas Telkom',
+    description:'Platform pembelajaran daring/bauran Telkom University, materi kuliah, forum diskusi, dan activity completion.',url:'https://lms.telkomuniversity.ac.id/',checked:'2026-12-01',topics:'celoe lms kuliah daring blended activity completion elearning'},
   ...legalServices
 ];
 
-const stop = new Set('a di ke ini itu dan atau dari untuk dapat dengan yang pada apa apakah siapa saya aku kamu bisa boleh bagaimana gimana kampus mahasiswa mahasiswi informasi telkom university universitas berapa mana maksud sudah harus perlu menurut tersedia saat kalau dalam atas tanpa masalah hari sedang hal memerlukan memungkinkan terkait'.split(' '));
-const broad = new Set('semester tahun batas jadwal awal pertama baru wajib aturan prosedur syarat maksimal terbaru tingkat program pendidikan administrasi status akademik sarjana s1 s2 s3 2022 2024 2025 2026 2027 hukum pasal undang undangan hak kewajiban'.split(' '));
+const stop = new Set('a di ke ini itu dan atau dari untuk dapat dengan yang pada apa apakah siapa saya aku kamu bisa boleh bagaimana gimana kampus mahasiswa mahasiswi informasi telkom university universitas berapa mana maksud sudah harus perlu menurut tersedia saat kalau dalam atas tanpa masalah hari sedang hal memerlukan memungkinkan terkait apa saja ingin tanya cara'.split(' '));
+const broad = new Set('semester tahun batas jadwal awal pertama baru wajib aturan prosedur syarat maksimal terbaru tingkat program pendidikan administrasi status akademik sarjana s1 s2 s3 d3 d4 2022 2024 2025 2026 2027 hukum pasal undang undangan hak kewajiban resmi daftar contoh harga'.split(' '));
 const authorityRank = {law:1.45,regulation:2.8,calendar:.35,procedure:.2,news:0,index:-.7,archive:-1.25};
 const words = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase('id').match(/[\p{L}\p{N}]+/gu) ?? [];
 
+function stemWord(token) {
+  if (!token || token.length < 5 || /\d/.test(token)) return [];
+  const out = [];
+  const base = token.replace(/(?:nya|lah|kah|ku|mu)$/,'');
+  if (base !== token && base.length >= 3) out.push(base);
+  const target = base.length >= 4 ? base : token;
+  const noSuffix = target.replace(/(?:kaan|aan|kan|an|i)$/,'');
+  if (noSuffix !== target && noSuffix.length >= 4) out.push(noSuffix);
+  const noPrefix = target.replace(/^(?:meng|meny|men|mem|me|peng|peny|pen|pem|pe|ber|ter|per|di|ke|se)/,'');
+  if (noPrefix !== target && noPrefix.length >= 4) out.push(noPrefix);
+  const both = noSuffix.replace(/^(?:meng|meny|men|mem|me|peng|peny|pen|pem|pe|ber|ter|per|di|ke|se)/,'');
+  if (both !== noSuffix && both.length >= 4) out.push(both);
+  return [...new Set(out)];
+}
+
 const regulationNames = {
   'undang-undang':'uu','peraturan pemerintah':'pp','peraturan presiden':'perpres',
-  'peraturan menteri perdagangan':'permendag','peraturan menteri hukum':'permenkum'
+  'peraturan menteri perdagangan':'permendag','peraturan menteri hukum':'permenkum',
+  'peraturan menteri ketenagakerjaan':'permenaker','peraturan menteri pendidikan kebudayaan riset dan teknologi':'permendikbudristek'
 };
 
 function regulationNumbers(value) {
-  const pattern = /\b(undang[ -]undang|peraturan pemerintah|peraturan presiden|peraturan menteri perdagangan|peraturan menteri hukum|permendag|permenkum|perpres|uu|pp)\s+(?:no(?:mor)?\.?\s*)?(\d{1,4})(?:\s*\/\s*|\s+(?:tahun\s+)?)(\d{4})\b/g;
-  const normalized = String(value ?? '').normalize('NFKC').toLowerCase().replace(/[‐‑–—]/g,'-');
+  const pattern = /\b(undang[ -]undang|peraturan pemerintah|peraturan presiden|peraturan menteri perdagangan|peraturan menteri hukum|peraturan menteri ketenagakerjaan|peraturan menteri pendidikan kebudayaan riset dan teknologi|permendikbudristek|permenaker|permendag|permenkum|perpres|uu|pp)\s+(?:no(?:mor)?\.?\s*)?(\d{1,4})(?:\s*\/\s*|\s+(?:tahun\s+)?)(\d{4})\b/g;
+  const normalized = String(value ?? '').normalize('NFKC').toLowerCase().replace(/[‐‑–—]/g,'-').replace(/,\s*/g,' ');
   return Array.from(normalized.matchAll(pattern),([,name,number,year])=>
     (regulationNames[name.replace('undang undang','undang-undang')] ?? name) + '/' + Number(number) + '/' + year);
 }
@@ -155,19 +191,42 @@ function matchRegulationNumbers(items,query) {
 
 function searchTerms(value) {
   const terms = new Map();
-  for (const token of words(value).filter(term => !stop.has(term))) terms.set(token,1);
+  const rawTokens = words(value).filter(term => !stop.has(term));
+  for (const token of rawTokens) {
+    terms.set(token,1);
+    for (const stem of stemWord(token)) if (!terms.has(stem) && !stop.has(stem)) terms.set(stem,.72);
+  }
   const q = [...terms.keys()].join(' ');
   const groups = [
     [/\b(cuti|berhenti sementara|izin tidak kuliah)\b/,['cuti','cuti']],
     [/\b(prs|ubah krs|ubah mata kuliah|perubahan rencana studi)\b/,['prs','perwalian']],
     [/\b(kredit|sks|beban studi|beban belajar)\b/,['sks','beban']],
-    [/\b(mangkir|nonaktif|tidak registrasi|aktif kembali)\b/,['nonaktif','registrasi']],
+    [/\b(mangkir|nonaktif|tidak registrasi|aktif kembali|skorsing)\b/,['nonaktif','registrasi']],
     [/\b(foto|dokumentasi|wajah|publikasi foto)\b/,['foto','pribadi','privasi']],
-    [/\b(parkir|stiker|kendaraan|helm|kartu tsc)\b/,['parkir','kendaraan','tsc']],
-    [/\b(uang kuliah|ukt|tagihan|bpp|pembayaran|biaya)\b/,['keuangan','bpp']],
-    [/\b(magang|kampus merdeka|mbkm|pertukaran)\b/,['mbkm','simka']],
-    [/\b(scholarship|beasiswa|bantuan biaya)\b/,['beasiswa']],
-    [/\b(krs|daftar ulang|registrasi)\b/,['registrasi','krs']],
+    [/\b(parkir|stiker|kendaraan|helm|kartu tsc|ktm)\b/,['parkir','kendaraan','tsc']],
+    [/\b(uang kuliah|ukt|tagihan|bpp|pembayaran|biaya|cicil|cicilan|tunda|penundaan|up3|sdp2)\b/,['keuangan','bpp','cicilan']],
+    [/\b(magang|kampus merdeka|mbkm|pertukaran|kkn|abdimas|wrap|kerja praktik|kp)\b/,['mbkm','simka','wrap']],
+    [/\b(scholarship|beasiswa|bantuan biaya|kip)\b/,['beasiswa']],
+    [/\b(krs|daftar ulang|registrasi|ksm)\b/,['registrasi','krs','ksm']],
+    [/\b(lab|laboratorium|praktikum|aslab|asprak|iflab|simlabfit|laboran|riset)\b/,['laboratorium','praktikum','aslab']],
+    [/\b(ukm|ormawa|ekstrakurikuler|organisasi|bem|dpm|hima|himpunan|klub)\b/,['ukm','ormawa','organisasi']],
+    [/\b(tak|poin tak|transkrip aktivitas|softskill)\b/,['tak','poin','kemahasiswaan']],
+    [/\b(skripsi|ta|tugas akhir|proyek akhir|tesis|disertasi|sidang|proposal|pembimbing|penguji|prototipe)\b/,['tugas','akhir','skripsi','sidang']],
+    [/\b(wisuda|yudisium|kelulusan|lulus|cumlaude|cum laude|ijazah|skpi|skl)\b/,['yudisium','wisuda','kelulusan']],
+    [/\b(eprt|toefl|ecct|bahasa inggris|lac|pusat bahasa)\b/,['eprt','lac','bahasa']],
+    [/\b(asrama|dorm|dormitory|senior resident)\b/,['asrama','dormitory']],
+    [/\b(kos|kost|kontrakan|indekos|sewa rumah|sewa kamar)\b/,['sewa','kos','1548']],
+    [/\b(sakit|klinik|telkomedika|dokter|gigi|ambulans|berobat|asuransi|kesehatan)\b/,['telkomedika','klinik','kesehatan']],
+    [/\b(konseling|psikolog|mental|stres|cemas)\b/,['konseling','psikolog']],
+    [/\b(bully|bullying|perundungan|pelecehan|kekerasan|intimidasi|perpeloncoan|ospek|ppkpt|ppks|satgas)\b/,['ppkpt','kekerasan','perundungan']],
+    [/\b(plagiat|plagiarisme|integritas|ai generatif|fabrikasi|falsifikasi)\b/,['plagiarisme','integritas']],
+    [/\b(do|drop out|putus studi|evaluasi studi|sp1|sp2|sp3|spa|undur diri|perpanjangan)\b/,['evaluasi','studi','putus']],
+    [/\b(absen|absensi|kehadiran|presensi|75|dispensasi|blended|celoe|lms)\b/,['kehadiran','blended','celoe']],
+    [/\b(mengulang|remedial|nilai huruf|ipk|ips|konversi nilai|semester antara)\b/,['nilai','mengulang','ipk']],
+    [/\b(perpustakaan|openlib|open library|bebas pustaka|pinjam buku|denda buku)\b/,['library','perpustakaan','pustaka']],
+    [/\b(sso|igracias|mfa|otp|password|wifi|service desk)\b/,['sso','igracias','mfa']],
+    [/\b(fast track|kelas internasional|double degree|joint degree|pjj|rpl|transfer kredit|pindah prodi|pindah jurusan|disabilitas|uld)\b/,['fast','track','pindah','rpl']],
+    [/\b(jakarta|surabaya|purwokerto|kedokteran|fk|shuttle|tuc|tuctuc|masjid|btp|cdc|paten|hki|haki|desain industri|lomba|karier)\b/,['kampus','btp','cdc']]
   ];
   for (const [match,aliases] of groups) {
     if (match.test(q)) for (const alias of aliases) if (!terms.has(alias)) terms.set(alias,.67);
@@ -175,7 +234,12 @@ function searchTerms(value) {
   return terms;
 }
 
-function toSet(...values) { return new Set(words(values.join(' '))); }
+function toSet(...values) {
+  const tokens = words(values.join(' '));
+  const set = new Set(tokens);
+  for (const t of tokens) for (const stem of stemWord(t)) set.add(stem);
+  return set;
+}
 function relevancy(terms, names, tags, descriptions) {
   let points = 0;
   let focused = false;

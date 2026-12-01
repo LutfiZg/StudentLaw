@@ -198,13 +198,47 @@ export const legalSources = [
       ['hierarki','Pasal 7 ayat (1)–(2) dan Pasal 8','Pasal 7 memuat hierarki dari UUD 1945 sampai Perda kabupaten/kota dan menempatkan kekuatan hukum sesuai hierarki. Pasal 8 mengakui jenis lain sepanjang diperintahkan oleh peraturan yang lebih tinggi atau dibentuk berdasarkan kewenangan.','hierarki tata urutan peraturan uu pp perda perpres kedudukan peraturan menteri']
     ]),
   lawRecord('hukum-pembentukan-2022','UU 13/2022','Perubahan Kedua UU Pembentukan Peraturan Perundang-undangan','Administrasi dan layanan publik','212810/uu-no-13-tahun-2022','pembentukan peraturan omnibus partisipasi masyarakat undang undang',
-    'Perubahan kedua ketentuan pembentukan peraturan perundang-undangan.')
+    'Perubahan kedua ketentuan pembentukan peraturan perundang-undangan.'),
+  lawRecord('hukum-dikti','UU 12/2012','Pendidikan Tinggi','Pendidikan dan perguruan tinggi','https://www.peraturan.go.id/id/uu-no-12-tahun-2012','pendidikan tinggi dikti mahasiswa hak mahasiswa organisasi kemahasiswaan ormawa kebebasan akademik biaya kuliah beasiswa tridharma',
+    'Undang-undang dasar penyelenggaraan pendidikan tinggi, tridharma, hak serta organisasi mahasiswa, dan bantuan biaya pendidikan.',[
+      ['hak-organisasi','Pasal 13–14 dan Pasal 77','Mahasiswa merupakan bagian sivitas akademika yang memiliki kebebasan akademik serta hak membentuk organisasi kemahasiswaan sebagai wahana pengembangan penalaran, minat, bakat, dan kesejahteraan sesuai statuta perguruan tinggi.','hak mahasiswa organisasi kemahasiswaan ormawa ukm kebebasan akademik sivitas'],
+      ['beasiswa-bantuan','Pasal 76','Pemerintah dan perguruan tinggi berkewajiban memberi pemenuhan hak mahasiswa kurang mampu secara ekonomi yang berprestasi akademik melalui beasiswa, bantuan biaya pendidikan, atau skema lain sesuai ketentuan.','beasiswa kurang mampu bantuan biaya kuliah tidak mampu ukt gratis']
+    ],{publisher:'Pemerintah RI · Peraturan.go.id'}),
+  lawRecord('hukum-mutu-dikti','Permendikbudristek 53/2023','Penjaminan Mutu Pendidikan Tinggi','Pendidikan dan perguruan tinggi','https://www.peraturan.go.id/id/permendikbudristek-no-53-tahun-2023','penjaminan mutu standar nasional dikti sks masa studi tugas akhir skripsi prototipe proyek luar prodi akreditasi',
+    'Mengintegrasikan Standar Nasional Pendidikan Tinggi, beban belajar, alternatif tugas akhir sarjana/terapan, dan sistem penjaminan mutu.',[
+      ['tugas-akhir-alternatif','Ketentuan Standar Kompetensi Lulusan & Proses Pembelajaran','Program sarjana dan sarjana terapan membolehkan tugas akhir berbentuk skripsi, prototipe, proyek, atau bentuk lainnya yang sejenis (individu maupun kelompok), serta memberi keleluasaan pemenuhan SKS di luar program studi.','skripsi tidak wajib alternatif prototipe proyek tugas akhir luar prodi mbkm']
+    ],{publisher:'Kemendikbudristek · Peraturan.go.id',sourceType:'Peraturan menteri'}),
+  lawRecord('hukum-ppkpt','Permendikbudristek 55/2024','Pencegahan dan Penanganan Kekerasan di Lingkungan Perguruan Tinggi (PPKPT)','Keluarga dan pelindungan','https://www.peraturan.go.id/id/permendikbudristek-no-55-tahun-2024','ppkpt ppks kekerasan kampus perundungan bullying kekerasan seksual fisik psikis diskriminasi intoleransi satgas korban sanksi',
+    'Mengatur pencegahan dan penanganan kekerasan fisik, psikis, perundungan, kekerasan seksual, diskriminasi, dan intoleransi di kampus, mencabut Permendikbudristek 30/2021.',[
+      ['hak-pelapor','Ketentuan Pelindungan Korban dan Pelapor','Korban, saksi, dan pelapor berhak atas kerahasiaan identitas, jaminan keberlanjutan studi atau pekerjaan, perlindungan dari ancaman fisik/nonfisik, layanan pendampingan pemulihan, serta bebas dari tuntutan hukum atas laporan beriktikad baik.','korban pelapor saksi bullying pelecehan kerahasiaan lanjut studi pemulihan perlindungan'],
+      ['jenis-sanksi','Klasifikasi Sanksi Administratif Pelaku','Pelaku yang terbukti dikenai sanksi administratif ringan (teguran atau maaf tertulis), sedang (pemberhentian jabatan, pencabutan beasiswa, penundaan hak/skorsing), hingga berat berupa pemberhentian tetap dari perguruan tinggi.','sanksi skorsing do dikeluarkan pecat pelaku kekerasan bullying pelecehan kampus']
+    ],{publisher:'Kemendikbudristek · Peraturan.go.id',sourceType:'Peraturan menteri',published:'2024-10-14',effective:'2024-10-14'}),
+  lawRecord('hukum-integritas-akademik','Permendikbudristek 39/2021','Integritas Akademik dalam Menghasilkan Karya Ilmiah','Pendidikan dan perguruan tinggi','https://www.peraturan.go.id/id/permendikbudristek-no-39-tahun-2021','integritas akademik karya ilmiah plagiarisme plagiat fabrikasi falsifikasi kepengarangan konflik kepentingan sanksi pencabutan ijazah gelar',
+    'Mengatur nilai kejujuran ilmiah serta pencegahan dan sanksi pelanggaran integritas akademik seperti plagiarisme, fabrikasi, dan falsifikasi.',[
+      ['pelanggaran-karya','Larangan Fabrikasi, Falsifikasi, Plagiarisme, dan Sanksi','Pelanggaran integritas meliputi fabrikasi data, falsifikasi, plagiarisme, kepengarangan tidak sah, serta konflik kepentingan; pembuktian pelanggaran dapat dikenai sanksi administratif hingga pembatalan kelulusan atau pencabutan gelar/ijazah.','plagiat plagiarisme fabrikasi data palsu kepengarangan karya ilmiah sanksi cabut gelar']
+    ],{publisher:'Kemendikbudristek · Peraturan.go.id',sourceType:'Peraturan menteri'}),
+  lawRecord('hukum-pemagangan','Permenaker 6/2020','Penyelenggaraan Pemagangan di Dalam Negeri','Ketenagakerjaan','https://www.peraturan.go.id/id/permenaker-no-6-tahun-2020','pemagangan magang dalam negeri uang saku sertifikat pembimbing perjanjian pemagangan jaminan sosial keselamatan kerja',
+    'Mengatur program, kuota, perjanjian tertulis, pembimbing, hak uang saku, perlindungan jaminan sosial, serta sertifikat peserta pemagangan dalam negeri.',[
+      ['hak-peserta','Ketentuan Perjanjian dan Hak Peserta Pemagangan','Penyelenggaraan pemagangan wajib didukung program dan perjanjian pemagangan tertulis serta instruktur; peserta berhak memperoleh fasilitas K3, jaminan sosial, uang saku sesuai perjanjian/ketentuan, dan sertifikat setelah tuntas.','magang pemagangan uang saku gaji perjanjian sertifikat bpjs k3 peserta']
+    ],{publisher:'Kemnaker RI · Peraturan.go.id',sourceType:'Peraturan menteri'}),
+  lawRecord('hukum-sewa-hunian','PP 44/1994 & KUH Perdata Sewa','Penghunian Rumah Oleh Bukan Pemilik dan Ketentuan Sewa Kos','Perdata dan sengketa','https://www.peraturan.go.id/id/pp-no-44-tahun-1994','sewa menyewa kos kost kontrakan indekos kamar pemilik kos jual beli usir pindah tangan uang sewa 1548 1576',
+    'Rujukan penghunian rumah/kamar sewa berdasarkan hubungan sewa-menyewa tertulis atau lisan, kewajiban kedua pihak, serta perlindungan penyewa saat bangunan dijual.',[
+      ['jual-sewa','Pasal 1548 & 1576 KUH Perdata dan PP 44/1994','Sewa-menyewa mengikat pemilik menyerahkan kamar/rumah layak huni dalam jangka waktu tertentu dengan imbalan uang sewa (Pasal 1548 KUH Perdata). Berdasarkan Pasal 1576 KUH Perdata, dijualnya atau beralihnya kepemilikan bangunan sewa tidak otomatis memutus perjanjian sewa yang sedang berjalan, kecuali diperjanjikan lain sebelumnya.','kos kost kontrakan dijual pemilik baru diusir sewa kamar putus tengah jalan']
+    ],{publisher:'Pemerintah RI · Peraturan.go.id',sourceType:'Peraturan pemerintah',serviceIds:['bphn']}),
+  lawRecord('hukum-paten-2024','UU 65/2024 (jo. UU 13/2016)','Paten dan Pelindungan Invensi Teknologi','Hak kekayaan intelektual','306515/uu-no-65-tahun-2024','paten paten sederhana invensi teknologi tugas akhir prototipe inovasi hki djki software karya penemuan',
+    'Mengatur pelindungan paten dan paten sederhana atas invensi teknologi serta perubahan ketiga terhadap UU 13/2016.',[
+      ['lingkup-paten','Undang-Undang Paten & Perubahan UU 65/2024','Invensi di bidang teknologi berupa produk atau proses baru yang memiliki langkah inventif serta dapat diterapkan dalam industri dapat diajukan perlindungannya sebagai paten (atau paten sederhana) kepada DJKI.','daftar paten invensi teknologi prototipe inovasi djki paten sederhana']
+    ],{published:'2024-10-28',effective:'2024-10-28'}),
+  lawRecord('hukum-desain-industri','UU 31/2000','Desain Industri','Hak kekayaan intelektual','https://www.peraturan.go.id/id/uu-no-31-tahun-2000','desain industri hak desain produk kriya bentuk tampilan hki djki karya seni produk kreatif',
+    'Melindungi kreasi berbentuk konfigurasi, garis, atau warna produk yang memberikan kesan estetis dan dapat dipakai untuk menghasilkan suatu barang.',[
+      ['hak-desain','Hak Eksklusif Desain Industri','Hak desain industri diberikan kepada pendesain atas kreasi desain baru yang tidak sama dengan pengungkapan sebelumnya selama jangka waktu perlindungan resmi sejak tanggal penerimaan permohonan.','desain industri produk kreatif kemasan hki djki baru']
+    ],{publisher:'Pemerintah RI · Peraturan.go.id'})
 ];
 
 export const legalServices = [
   {id:'bphn',name:'Bantuan hukum BPHN',short:'Pemberi Bantuan Hukum terakreditasi',icon:'people',scope:lawScope,domain:'law',
     description:'Cari organisasi bantuan hukum terakreditasi di daerahmu dan periksa persyaratan bantuan hukum.',
-    url:'https://bphn.go.id/services/bantuan-hukum/obh',checked:lawChecked,topics:'bantuan hukum gratis pidana korban perdata advokat pekerja ketenagakerjaan keluarga kontrak'},
+    url:'https://bphn.go.id/services/bantuan-hukum/obh',checked:lawChecked,topics:'bantuan hukum gratis pidana korban perdata advokat pekerja ketenagakerjaan keluarga kontrak kos sewa'},
   {id:'ombudsman',name:'Ombudsman Republik Indonesia',short:'Ombudsman Republik Indonesia',icon:'building',scope:lawScope,domain:'law',
     description:'Lihat syarat pelaporan dugaan maladministrasi layanan publik.',
     url:'https://ombudsman.go.id/pengaduan',checked:lawChecked,topics:'ombudsman pelayanan publik maladministrasi pengaduan'},
@@ -216,8 +250,8 @@ export const legalServices = [
     url:'https://kontak157.ojk.go.id/',checked:lawChecked,topics:'ojk pinjaman pinjol bank jasa keuangan pengaduan pembiayaan'}
 ];
 
-const campusWords = /\b(?:kampus|telkom|akademik|iGracias|sks|krs|prs|sirama|tsc|ipk|dosen|semester|beasiswa|perkuliahan|wisuda)\b/i;
-const legalWords = /\b(?:uu|kuhp|kuhap|ite|pidana|perdata|perceraian|wasiat|warisan|pkwt|phk|ump|umk|refund|retur|kdrt|tpks|bpsk|ombudsman|ppid|polisi|advokat|wanprestasi|perseroan|arbitrase|merek|pencurian|penipuan|ditangkap|tersangka|perjanjian|hukum|ketenagakerjaan|kepolisian|pengadilan|perkawinan|hak cipta|data pribadi|konsumen|ganti rugi|kontrak kerja|pelayanan publik|jasa keuangan|belanja online|marketplace|lokapasar|kartu keluarga|helm sni|akta kelahiran|pasien|bpjs|limbah|amdal|kppu|hak asasi)\b/i;
+const campusWords = /\b(?:kampus|telkom|akademik|iGracias|sks|krs|prs|sirama|tsc|ipk|dosen|semester|beasiswa|perkuliahan|wisuda|lab|laboratorium|praktikum|aslab|asprak|ukm|ormawa|tak|eprt|lac|asrama|dorm|dormitory|telkomedika|klinik|ppkpt|ppks|plagiat|plagiarisme|yudisium|skripsi|tugas akhir|mbkm|wrap|rpl|fast track|btp|cdc|celoe|lms|openlib|open library|bebas pustaka|evaluasi studi|drop out|cumlaude|up3|sdp2|cicilan|ukt|tuc)\b/i;
+const legalWords = /\b(?:uu|kuhp|kuhap|ite|pidana|perdata|perceraian|wasiat|warisan|pkwt|phk|ump|umk|refund|retur|kdrt|tpks|bpsk|ombudsman|ppid|polisi|advokat|wanprestasi|perseroan|arbitrase|merek|pencurian|penipuan|ditangkap|tersangka|perjanjian|hukum|ketenagakerjaan|kepolisian|pengadilan|perkawinan|hak cipta|data pribadi|konsumen|ganti rugi|kontrak kerja|pelayanan publik|jasa keuangan|belanja online|marketplace|lokapasar|kartu keluarga|helm sni|akta kelahiran|pasien|bpjs|limbah|amdal|kppu|hak asasi|kos|kost|sewa rumah|sewa kamar|indekos|paten|desain industri|pemagangan|pendidikan tinggi|integritas akademik)\b/i;
 
 export function claimDomain(value, question = '') {
   if (value === 'law' || value === 'campus') return value;

@@ -15,21 +15,33 @@ const livePublishers = new Map([
   [informaticsHost,'SEKAWAN Fakultas Informatika Telkom University'],
   [techHost,'Direktorat Pusat Teknologi Informasi Telkom University'],
   ['openlibrary.telkomuniversity.ac.id','Tel-U Open Library'],
-  ['finance.telkomuniversity.ac.id','Direktorat Keuangan Telkom University']
+  ['finance.telkomuniversity.ac.id','Direktorat Keuangan Telkom University'],
+  ['orgs.telkomuniversity.ac.id','Portal Organisasi Kemahasiswaan Telkom University'],
+  ['informatics.labs.telkomuniversity.ac.id','Informatics Lab FIF Telkom University'],
+  ['fit.labs.telkomuniversity.ac.id','Laboratorium FIT Telkom University'],
+  ['lac.telkomuniversity.ac.id','Language Center Telkom University'],
+  ['dormitory.telkomuniversity.ac.id','Telkom University Students Dormitory'],
+  ['btp.telkomuniversity.ac.id','Bandung Techno Park Telkom University'],
+  ['telkomuniversity.ac.id','Telkom University']
 ]);
 const liveTopics = [
   ['cuti', /\b(cuti|berhenti sementara)\b/i, [deskHost,academicHost]],
   ['registrasi', /\b(registrasi|daftar ulang|krs|sirama|nonaktif|mangkir)\b/i, [academicHost,deskHost]],
-  ['beasiswa', /\b(beasiswa|scholarship|bantuan biaya)\b/i, [studentHost]],
-  ['konseling', /\b(konseling|psikolog)\b/i, [studentHost]],
+  ['beasiswa', /\b(beasiswa|scholarship|bantuan biaya|kip)\b/i, [studentHost,'telkomuniversity.ac.id']],
+  ['konseling', /\b(konseling|psikolog|telkomedika|klinik|kesehatan)\b/i, [studentHost,'telkomuniversity.ac.id']],
   ['pelindungan data pribadi', /\b(foto|izin publikasi|privasi|data pribadi|uu pdp)\b/i, [techHost]],
   ['parkir', /\b(parkir|kendaraan|stiker|helm|telutizen|tsc)\b/i, [deskHost]],
   ['kalender', /\b(kalender|jadwal|prs|perwalian)\b/i, [academicHost]],
-  ['pedoman akademik', /\b(sks|ips|ipk|masa studi|pedoman|yudisium|skripsi|tugas akhir)\b/i, [academicHost,developmentHost]],
-  ['mbkm', /\b(mbkm|magang|simka|kampus merdeka)\b/i, [developmentHost,studentHost]],
-  ['wisuda', /\b(wisuda|ijazah)\b/i, [academicHost]],
-  ['pembayaran', /\b(bpp|tagihan|ukt|pembayaran)\b/i, [academicHost]],
-  ['layanan', /\b(iGracias|akun|surat mahasiswa|dispen|dispensasi|layanan akademik|perpustakaan)\b/i, [deskHost,academicHost]]
+  ['pedoman akademik', /\b(sks|ips|ipk|masa studi|pedoman|yudisium|skripsi|tugas akhir|cumlaude|fast track|plagiat)\b/i, [academicHost,developmentHost]],
+  ['mbkm', /\b(mbkm|magang|simka|kampus merdeka|wrap|kerja praktik|rpl)\b/i, [developmentHost,studentHost]],
+  ['wisuda', /\b(wisuda|ijazah|skpi|skl)\b/i, [academicHost]],
+  ['pembayaran', /\b(bpp|tagihan|ukt|pembayaran|cicilan|up3|sdp2)\b/i, [academicHost,'finance.telkomuniversity.ac.id']],
+  ['laboratorium', /\b(lab|laboratorium|praktikum|aslab|asprak)\b/i, ['informatics.labs.telkomuniversity.ac.id','fit.labs.telkomuniversity.ac.id','telkomuniversity.ac.id']],
+  ['ukm', /\b(ukm|ormawa|organisasi|tak|poin tak)\b/i, ['orgs.telkomuniversity.ac.id','telkomuniversity.ac.id',studentHost]],
+  ['asrama', /\b(asrama|dorm|dormitory)\b/i, ['dormitory.telkomuniversity.ac.id','telkomuniversity.ac.id']],
+  ['eprt', /\b(eprt|toefl|ecct|bahasa inggris|lac)\b/i, ['lac.telkomuniversity.ac.id','telkomuniversity.ac.id']],
+  ['ppkpt', /\b(ppkpt|ppks|bullying|perundungan|kekerasan|perpeloncoan)\b/i, ['telkomuniversity.ac.id',studentHost]],
+  ['layanan', /\b(iGracias|akun|sso|mfa|celoe|surat mahasiswa|dispen|dispensasi|layanan akademik|perpustakaan|bebas pustaka|btp|cdc)\b/i, [deskHost,academicHost,'openlibrary.telkomuniversity.ac.id']]
 ];
 
 export function safeWebUrl(raw) {
@@ -243,12 +255,12 @@ function legalPageUrl(raw) {
   const url = safeWebUrl(raw);
   if (!url || url.search || url.hash) return null;
   if (url.hostname === 'peraturan.bpk.go.id' && /^\/(?:home\/)?details\/(?:%20)?\d+(?:\/[\w-]+)?\/?$/i.test(url.pathname)) return url;
-  if (['peraturan.go.id','www.peraturan.go.id'].includes(url.hostname) && /^\/id\/(?:uu|pp|perpres|permenkum|permendag)-no-\d+-tahun-\d{4}\/?$/i.test(url.pathname)) return url;
+  if (['peraturan.go.id','www.peraturan.go.id'].includes(url.hostname) && /^\/id\/(?:uu|pp|perpres|permenkum|permendag|permendikbudristek|permenaker)-no-\d+-tahun-\d{4}\/?$/i.test(url.pathname)) return url;
   return null;
 }
 
 async function collectLegalPage(item,signal) {
-  const version = /^(UU|PP|Permenkum|Permendag) (\d+)\/(\d{4})$/i.exec(item.version);
+  const version = /^(UU|PP|Permenkum|Permendag|Permendikbudristek|Permenaker) (\d+)\/(\d{4})$/i.exec(item.version);
   const canonical = legalPageUrl(item.url);
   if (!version || !canonical) return null;
   const [,kind,number,year] = version;

@@ -1,7 +1,7 @@
-import {roles, roleLabels, chooseRole, guestPath, signOutPath, accessDestination, creditsPage, landing, signInScreen, waitScene} from './entrance.js?v=9';
-import {categories, official, services, findSources, selectEvidence, sourceEvidence, mergeCatalogue} from './catalogue.js?v=10';
-import {suggestedChecks, topics} from './sources.js?v=4';
-import {claimDomain, sourcesForDomain, legalSources} from './law.js';
+import {roles, roleLabels, chooseRole, guestPath, accessDestination, creditsPage, landing, signInScreen, waitScene} from './entrance.js?v=13';
+import {categories, official, services, findSources, selectEvidence, sourceEvidence, mergeCatalogue} from './catalogue.js?v=11';
+import {suggestedChecks, topics} from './sources.js?v=5';
+import {claimDomain, sourcesForDomain, legalSources} from './law.js?v=2';
 
 const destinations = [
   ['/portal','Beranda','Beranda','home'],
@@ -21,7 +21,7 @@ const exampleChecks = [...suggestedChecks,
 const shapes = {
   home:'<path d="m3 10 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
-  spark: '<path d="M12 2.5 14.5 9.5 21.5 12 14.5 14.5 12 21.5 9.5 14.5 2.5 12 9.5 9.5 12 2.5ZM19 3v4m-2-2h4"/>',
+  spark: '<circle cx="10.5" cy="10.5" r="6.8"/><path d="m7.7 10.6 1.9 1.9 3.8-3.9"/><path d="m15.5 15.5 4.8 4.8"/>',
   book:'<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/>',
   file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
   megaphone:'<path d="M3 9v6h4l3 4h3l-2-4 8 3V6l-8 3H3Zm8 0v6m10-5v4"/>',
@@ -57,6 +57,8 @@ mobileNavigation.innerHTML = '<span class="mobile-lens" aria-hidden="true"></spa
 const mobileLinks = [...mobileNavigation.querySelectorAll('a')];
 const sessionPath = '/telusur-claim';
 const tabs = {evidence:'Dasar informasi', compare:'Banding konteks', confirm:'Bantuan konfirmasi'};
+const tabShorts = {evidence:'Dasar', compare:'Banding', confirm:'Konfirmasi'};
+const mobileBackBar = (href, label) => `<div class="mobile-back-bar"><a class="mobile-back-pill" href="${href}">${icon('right')}<span>${esc(label)}</span></a></div>`;
 const searchHref = q => `/cari?q=${encodeURIComponent(q)}`;
 const detailHref = item => `/informasi/${item.id}`;
 const brand = (href='/portal') => `<a href="${href}" class="brand" aria-label="StudentLaw, ${href==='/'?'halaman awal':'beranda'}"><img src="/assets/icon.svg" alt="" width="39" height="39"><span>StudentLaw</span></a>`;
@@ -68,8 +70,8 @@ const listItem = (item,showVersion = false) => `<a class="list-item" href="${det
   <span class="card-category">${esc(showVersion && item.domain==='law' ? [item.version,item.topic].filter(Boolean).join(' · ') || item.category : item.category)}${item.historical ? ' · Arsip' : ''}</span>
   <h2>${esc(item.title)}</h2><p>${esc(item.description)}</p></div></a>`;
 const note = (text, type = '') => `<div class="callout ${type} small">${esc(text)}</div>`;
-const data = {items:official, ai:false, internet:false, origin:'bundle', aiProvider:'BozRouter', authProvider:'', role:null, identity:{signedIn:false,name:''}, connected:false};
-const providerLabel = () => data.authProvider==='google' ? 'Google' : 'ChatGPT';
+const data = {items:official, ai:false, aiState:'unconfigured', internet:false, origin:'bundle', aiProvider:'AI StudentLaw', authProvider:'google', authReady:false, role:null, identity:{signedIn:false,name:''}, connected:false};
+const providerLabel = () => 'Google';
 const marked = new Set();
 let aiController;
 let homeCategory = 'Semua';
@@ -84,6 +86,17 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let toastTimer;
 let runId = 0;
 let session = createSession();
+const scrollMemory = new Map();
+let historyCursor = typeof history.state?.cursor === 'number' ? history.state.cursor : 0;
+let activeViewTransition = null;
+let revealObserver = null;
+let pressingElement = null;
+let pressOrigin = null;
+let scrollTicking = false;
+
+if (!history.state || typeof history.state.cursor !== 'number') {
+  history.replaceState({cursor: historyCursor}, '', location.href);
+}
 
 function createSession() {
   return {
@@ -95,7 +108,7 @@ function createSession() {
 }
 
 function toast(message) {
-  notice.textContent = message;
+  notice.innerHTML = icon('check') + `<span>${esc(message)}</span>`;
   notice.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => notice.classList.remove('on'), 3200);
@@ -103,6 +116,69 @@ function toast(message) {
 
 function scrollTarget(target,block = 'nearest') {
   target?.scrollIntoView({block,behavior:reduceMotion.matches ? 'instant' : 'smooth'});
+}
+
+function routeDepth(path) {
+  if (path === '/') return 0;
+  if (['/masuk/lanjut','/privasi','/kredit-foto','/kelola'].includes(path) || /^\/informasi\/[^/]+$/.test(path)) return 2;
+  return 1;
+}
+
+function withViewTransition(direction, updateDom) {
+  if (reduceMotion.matches || typeof document.startViewTransition !== 'function') {
+    updateDom();
+    return;
+  }
+  activeViewTransition?.skipTransition?.();
+  document.documentElement.dataset.navDir = direction;
+  try {
+    const transition = document.startViewTransition(() => {
+      updateDom();
+    });
+    activeViewTransition = transition;
+    transition.finished.finally(() => {
+      if (activeViewTransition === transition) activeViewTransition = null;
+      delete document.documentElement.dataset.navDir;
+    }).catch(() => {});
+  } catch {
+    delete document.documentElement.dataset.navDir;
+    updateDom();
+  }
+}
+
+function autoSizeTextareas(scope = app) {
+  for (const area of scope.querySelectorAll('textarea')) {
+    area.style.height = 'auto';
+    const next = Math.min(320, Math.max(area.classList.contains('confirm-draft') ? 210 : 68, area.scrollHeight + 2));
+    area.style.height = `${next}px`;
+  }
+}
+
+function observeReveals() {
+  revealObserver?.disconnect();
+  const candidates = app.querySelectorAll('.quick, .article-card, .list-item, .catalogue-row, .service-card, .kt-claim, .claim-promo');
+  if (!candidates.length || reduceMotion.matches || typeof IntersectionObserver !== 'function') return;
+  const foldLimit = window.innerHeight * 0.96;
+  let stagger = 0;
+  const pending = [];
+  for (const el of candidates) {
+    const rect = el.getBoundingClientRect();
+    if (rect.top > foldLimit) {
+      el.dataset.reveal = 'pending';
+      el.style.setProperty('--reveal-delay', `${Math.min(stagger * 40, 140)}ms`);
+      stagger += 1;
+      pending.push(el);
+    }
+  }
+  if (!pending.length) return;
+  revealObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.dataset.reveal = 'done';
+      revealObserver.unobserve(entry.target);
+    }
+  }, {threshold:0.06, rootMargin:'0px 0px -18px 0px'});
+  for (const el of pending) revealObserver.observe(el);
 }
 
 function focusRoute(focus = true) {
@@ -114,10 +190,22 @@ function focusRoute(focus = true) {
 
 function nav(to,replace = false,focus = true) {
   const current = location.pathname + location.search + location.hash;
-  if (to !== current) history[replace ? 'replaceState' : 'pushState'](null,'',to);
-  if (route().path !== '/masuk/lanjut') Object.assign(entryFlow,{request:'',error:''});
-  render();
-  if (focus && to!==current) focusRoute();
+  const fromPath = route().path;
+  scrollMemory.set(historyCursor, window.scrollY);
+  if (to !== current) {
+    if (!replace) historyCursor += 1;
+    history[replace ? 'replaceState' : 'pushState']({cursor:historyCursor},'',to);
+  }
+  const toPath = route().path;
+  if (toPath !== '/masuk/lanjut') Object.assign(entryFlow,{request:'',error:''});
+  const samePath = fromPath === toPath;
+  const direction = routeDepth(toPath) > routeDepth(fromPath) ? 'forward' : routeDepth(toPath) < routeDepth(fromPath) ? 'back' : 'tab';
+  const apply = () => {
+    render();
+    if (focus && to !== current) focusRoute();
+  };
+  if (!samePath && to !== current) withViewTransition(direction, apply);
+  else apply();
 }
 
 function activeDestination(path) {
@@ -195,9 +283,7 @@ function render(focusId = '') {
     ${entries.map(([href,label]) => `<a href="${href}"${path===href || href==='/informasi'&&path==='/cari' || path.startsWith(href+'/')?' aria-current="page"':''}>${label}</a>`).join('')}
     </nav><div class="header-actions"><a href="${sessionPath}" class="btn btn-primary desktop-claim"${path===sessionPath?' aria-current="page"':''}>${icon('spark')} Telusur Claim</a>
     <a href="${accountHref}" class="btn btn-quiet portal-account">${accountLabel}</a></div></div>`;
-  const logout = data.authProvider==='google'
-    ? '<form method="post" action="/auth/google/keluar"><button type="submit" class="link auth-logout">Keluar</button></form>'
-    : `<a class="link" href="${signOutPath()}" target="_top">Keluar</a>`;
+  const logout = '<form method="post" action="/auth/google/keluar"><button type="submit" class="link auth-logout">Keluar</button></form>';
   const nextFooter = `<div class="wrap footer-inner">${brand(onEntrance?'/':'/portal')}<p class="meta">Informasi kampus dan hukum Indonesia</p>
     <nav class="actions" aria-label="Tautan tambahan"><a class="link" href="/privasi">Privasi</a><a class="link" href="/kredit-foto">Kredit foto</a>
     <a class="link" href="/kelola">Kelola konten</a>${data.identity.signedIn?logout:''}</nav></div>`;
@@ -209,7 +295,7 @@ function render(focusId = '') {
   else if (path === '/portal') app.innerHTML = home();
   else if (path === '/masuk') {
     title = 'Pilih Peran Masuk';
-    app.innerHTML = signInScreen({role:chooseRole(params.get('peran')),identity:data.identity,currentRole:data.role,provider:data.authProvider,status:params.get('status'),icon,iBlock,esc,entering});
+    app.innerHTML = signInScreen({role:chooseRole(params.get('peran')),identity:data.identity,currentRole:data.role,provider:data.authProvider,authReady:data.authReady,status:params.get('status'),icon,iBlock,esc,entering});
   } else if (path === '/masuk/lanjut') {
     title = 'Membuka StudentLaw';
     if (waiting) {
@@ -221,7 +307,7 @@ function render(focusId = '') {
       <a class="btn btn-secondary" href="${guestPath()}">Lanjut tanpa login</a></div></section></div>`;
   } else if (path === '/kredit-foto') {
     title = 'Kredit Foto';
-    app.innerHTML = creditsPage();
+    app.innerHTML = `<div class="wrap page">${mobileBackBar('/portal', 'Beranda')}</div>` + creditsPage().replace('<div class="wrap page stack">', '<div class="wrap page stack" style="padding-top:0">');
   }
   else if (['/informasi','/peraturan','/cari'].includes(path)) {
     title = path === '/peraturan' ? 'Pustaka Peraturan' : path === '/cari' ? 'Pencarian' : 'Informasi';
@@ -250,7 +336,9 @@ function render(focusId = '') {
   }
   document.title = `${title} — StudentLaw`;
   app.removeAttribute('aria-busy');
-  if (entering && !onEntrance && !location.hash) movePanel(app.querySelector('.page-head, .hero, .claim-banner'),true);
+  autoSizeTextareas();
+  observeReveals();
+  if (entering && !onEntrance && !location.hash && typeof document.startViewTransition !== 'function') movePanel(app.querySelector('.page-head, .hero, .claim-banner'),true);
   if (focusId) document.getElementById(focusId)?.focus({preventScroll:true});
 }
 
@@ -284,7 +372,7 @@ function home() {
   const featured = data.items.find(item => item.featured) ?? official[0];
   return `<div class="wrap home">
     <section class="hero" aria-labelledby="home-title">
-      <div class="hero-copy"><p class="eyebrow"><span class="eyebrow-dot"></span> Portal informasi mahasiswa</p>
+      <div class="hero-copy"><p class="eyebrow">Portal informasi mahasiswa</p>
         <h1 id="home-title">Satu tempat untuk<br><span>informasi kampus.</span></h1>
         <p class="lede">Cari pengumuman, pedoman, dan layanan mahasiswa Telkom University. Lihat siapa penerbitnya dan buka publikasi aslinya.</p>
         ${searchForm()}
@@ -304,6 +392,33 @@ function home() {
   </div>`;
 }
 
+
+function selectionBarMarkup() {
+  if (!marked.size) return '';
+  return `<div class="selection-bar" id="selection-bar" role="region" aria-label="Rujukan terpilih"><span><strong>${marked.size} dari 2 dipilih</strong><small>Pilihan tersimpan saat berpindah kategori.</small></span><button type="button" data-action="clear-marks" class="btn btn-quiet">Bersihkan</button><button type="button" data-action="compare-marks" class="btn btn-primary"${marked.size === 2?'':' disabled'}>Bandingkan</button></div>`;
+}
+
+function syncMarkedRows() {
+  for (const btn of document.querySelectorAll('[data-action="mark"][data-id]')) {
+    const rowId = btn.dataset.id;
+    const isMarked = marked.has(rowId);
+    btn.closest('.catalogue-row')?.classList.toggle('is-marked', isMarked);
+    btn.setAttribute('aria-pressed', String(isMarked));
+    const title = btn.dataset.title || '';
+    if (title) btn.setAttribute('aria-label', `${isMarked ? 'Lepas' : 'Pilih'} rujukan ${title}`);
+    btn.innerHTML = `${icon(isMarked ? 'check' : 'bookmark')} ${isMarked ? 'Dipilih' : 'Pilih'}`;
+  }
+  const container = document.querySelector('.catalogue-page');
+  if (!container) return;
+  const existing = document.getElementById('selection-bar');
+  const nextHtml = selectionBarMarkup();
+  if (!nextHtml) {
+    existing?.remove();
+    return;
+  }
+  if (existing) existing.outerHTML = nextHtml;
+  else container.insertAdjacentHTML('beforeend', nextHtml);
+}
 
 function catalogue(path,params) {
   const query = params.get('q')?.slice(0,150) ?? '';
@@ -349,14 +464,14 @@ function catalogue(path,params) {
     </form></div>
     <div class="results-head" id="hasil-katalog" tabindex="-1"><div><p class="meta">${matches.length} ${regulation ? 'dokumen' : 'informasi'}${query ? ' untuk “' + esc(query) + '”' : ''}</p>${hasFilters?`<a class="link catalogue-reset" href="${path==='/cari'?'/informasi':path}">Reset filter</a>`:''}</div>
     ${resultsHint?`<span class="meta compare-inline">${resultsHint}</span>`:''}</div>
-    ${matches.length ? `<div class="list">${visibleItems.map(item => `<div class="catalogue-row${marked.has(item.id)?' is-marked':''}">${listItem(item,true)}${!item.historical ? `<button class="btn btn-secondary mark-source" type="button" data-action="mark" data-id="${esc(item.id)}" aria-pressed="${marked.has(item.id)}" aria-label="${marked.has(item.id)?'Lepas':'Pilih'} rujukan ${esc(item.title)}">${icon(marked.has(item.id)?'check':'bookmark')} ${marked.has(item.id)?'Dipilih':'Pilih'}</button>` : ''}</div>`).join('')}</div>` : serviceMatches.length ? '' : empty('Tidak ada hasil yang cocok','Coba kata yang lebih singkat atau ubah filter pencarian.',`<a class="btn btn-secondary" href="${regulation?'/peraturan':'/informasi'}">Reset pencarian</a>`)}
+    ${matches.length ? `<div class="list">${visibleItems.map(item => `<div class="catalogue-row${marked.has(item.id)?' is-marked':''}">${listItem(item,true)}${!item.historical ? `<button class="btn btn-secondary mark-source" type="button" data-action="mark" data-id="${esc(item.id)}" data-title="${esc(item.title)}" aria-pressed="${marked.has(item.id)}" aria-label="${marked.has(item.id)?'Lepas':'Pilih'} rujukan ${esc(item.title)}">${icon(marked.has(item.id)?'check':'bookmark')} ${marked.has(item.id)?'Dipilih':'Pilih'}</button>` : ''}</div>`).join('')}</div>` : serviceMatches.length ? '' : empty('Tidak ada hasil yang cocok','Coba kata yang lebih singkat atau ubah filter pencarian.',`<a class="btn btn-secondary" href="${regulation?'/peraturan':'/informasi'}">Reset pencarian</a>`)}
     ${lastPage>1 ? `<nav class="catalogue-pagination" aria-label="Halaman hasil katalog"><span>${page>1?`<a class="btn btn-secondary" href="${esc(href('halaman',page-1))}#hasil-katalog">Sebelumnya</a>`:''}</span><span class="meta">Halaman ${page} dari ${lastPage}</span><span>${page<lastPage?`<a class="btn btn-secondary" href="${esc(href('halaman',page+1))}#hasil-katalog">Berikutnya</a>`:''}</span></nav>`:''}
     ${serviceMatches.length ? `<section class="stack section-spaced"><h2>Layanan terkait</h2><div class="list">${serviceMatches.map(item => `<a class="list-item" href="/layanan#${item.id}">${iBlock(item.icon)}<div class="item-copy"><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p></div></a>`).join('')}</div></section>` : ''}
-    ${marked.size ? `<div class="selection-bar" role="region" aria-label="Rujukan terpilih"><span><strong>${marked.size} dari 2 dipilih</strong><small>Pilihan tersimpan saat berpindah kategori.</small></span><button type="button" data-action="clear-marks" class="btn btn-quiet">Bersihkan</button><button type="button" data-action="compare-marks" class="btn btn-primary"${marked.size === 2?'':' disabled'}>Bandingkan</button></div>` : ''}</div>`;
+    ${selectionBarMarkup()}</div>`;
 }
 
 function directory() {
-  return `<div class="wrap page"><div class="page-head"><p class="eyebrow"><span class="eyebrow-dot"></span> Kanal resmi</p><h1>Direktori layanan</h1>
+  return `<div class="wrap page"><div class="page-head"><p class="eyebrow">Kanal resmi</p><h1>Direktori layanan</h1>
     <p class="lede">Temukan unit yang menangani kebutuhanmu dan buka kanal resminya.</p></div><div class="service-grid">
     ${services.map(service => `<article class="surface service-card stack" id="${service.id}">${iBlock(service.icon)}<div><h2>${esc(service.name)}</h2><p class="muted">${esc(service.description)}</p></div><p class="meta">${esc(service.scope)} · Diperiksa ${dateLabel(service.checked)}</p>${external(service.url,'Buka kanal layanan')}</article>`).join('')}</div></div>`;
 }
@@ -384,7 +499,7 @@ function proof(entry, item) {
 function article(item) {
   const related = findSources(sourcesForDomain(data.items,item.domain ?? 'campus').filter(other => other.id !== item.id && !other.historical),item.title).slice(0,3);
   const isRegulation = item.category === 'Peraturan';
-  return `<div class="wrap page"><nav class="breadcrumb" aria-label="Lokasi saat ini"><a href="/portal">Beranda</a>${icon('right')}<a href="${isRegulation?'/peraturan':'/informasi'}">${isRegulation?'Peraturan':'Informasi'}</a>${icon('right')}<span>${esc(item.title)}</span></nav>
+  return `<div class="wrap page">${mobileBackBar(isRegulation?'/peraturan':'/informasi', isRegulation?'Peraturan':'Informasi')}<nav class="breadcrumb" aria-label="Lokasi saat ini"><a href="/portal">Beranda</a>${icon('right')}<a href="${isRegulation?'/peraturan':'/informasi'}">${isRegulation?'Peraturan':'Informasi'}</a>${icon('right')}<span>${esc(item.title)}</span></nav>
     <div class="page-head article-head"><div class="badge-row">${badge(item.category)}${item.topic ? badge(item.topic,'gray') : ''}${item.historical ? badge('Dokumen historis','amber') : badge(item.sourceType || 'Sumber resmi','green')}</div>
     <h1>${esc(item.title)}</h1><p class="lede">${esc(item.publisher)}</p></div>
     <div class="info-grid"><article class="surface article-body stack">
@@ -402,9 +517,9 @@ function article(item) {
 }
 
 function privacyPage() {
-  return `<div class="wrap page"><div class="page-head"><h1>Privasi StudentLaw</h1><p class="lede">Data yang dipakai saat menjelajahi portal dan menelusuri klaim.</p></div>
+  return `<div class="wrap page">${mobileBackBar('/portal', 'Beranda')}<div class="page-head"><h1>Privasi StudentLaw</h1><p class="lede">Data yang dipakai saat menjelajahi portal dan menelusuri klaim.</p></div>
     <div class="surface article-body stack"><section class="stack"><h2>Catatan Pemeriksaan</h2><p>Pertanyaan, pilihan sumber, dan draf di ruang pemeriksaan hidup di memori halaman. Kamu bisa menghapusnya kapan saja. Muat ulang halaman akan memulai sesi baru.</p></section>
-    <section class="stack"><h2>Analisis dengan AI</h2><p>Saat kamu memilih analisis dan memberi persetujuan, StudentLaw mengirim pertanyaan, konteks yang kamu isi, serta potongan publikasi yang relevan ke ${esc(data.aiProvider)}. Jika pemeriksaan situs resmi dipilih, StudentLaw mengirim kata kunci topik kampus atau membuka tautan metadata hukum dari katalog. Catatan pilihan dan draf tidak dikirim. StudentLaw tidak menyimpan riwayat pertanyaan di basis datanya.</p>
+    <section class="stack"><h2>Analisis dengan AI</h2><p>Saat kamu memilih analisis dan memberi persetujuan, StudentLaw mengirim pertanyaan, konteks yang kamu isi, serta potongan publikasi yang relevan untuk diproses oleh layanan AI. Jika pemeriksaan situs resmi dipilih, StudentLaw mengirim kata kunci topik kampus atau membuka tautan metadata hukum dari katalog. Catatan pilihan dan draf tidak dikirim. StudentLaw tidak menyimpan riwayat pertanyaan di basis datanya.</p>
     <p>Hapus nama lengkap, NIM, kontak, dan keterangan pribadi dari teks sebelum memakai AI. Kamu tetap dapat mencari dan membandingkan sumber di portal tanpa mengirim pertanyaan ke penyedia AI.</p></section>
     <section class="stack"><h2>Akses situs</h2><p>Portal mahasiswa bisa dibuka tanpa akun. Masuk dengan akun ${providerLabel()} bersifat opsional bagi mahasiswa. Akses redaksi berlaku untuk akun yang perannya ditetapkan Administrator. StudentLaw memakai penghitung penggunaan sementara untuk membatasi analisis AI.</p></section>
     <a class="btn btn-secondary" href="/telusur-claim">Kembali ke Telusur Claim</a></div></div>`;
@@ -454,15 +569,32 @@ function openSource(id) {
   nav(sessionPath);
 }
 
+function mobileNoteSummary() {
+  const parts = [];
+  if (sources().length) parts.push(`${sources().length} rujukan`);
+  if (session.draft) parts.push(session.reviewed ? 'Draf ditinjau' : 'Draf siap');
+  else if (session.query.trim()) parts.push('Pertanyaan diisi');
+  return parts.length ? parts.join(' · ') : 'Sesi sementara di halaman';
+}
+
+function mobileNoteBarMarkup() {
+  return `<div class="mobile-note-bar" id="mobile-note-bar"><div><strong>Catatan Pemeriksaan</strong><small>${esc(mobileNoteSummary())}</small></div><button type="button" class="btn btn-secondary" data-action="open-note-sheet">${icon('note')} Lihat</button></div>`;
+}
+
 function claim() {
   const panel = {evidence, compare, confirm}[session.active];
   const needsContext = session.scope || session.study || session.period;
   const law = claimDomain(session.domain,session.query)==='law';
   const suggested = exampleChecks.map((topic,index)=>({...topic,index})).filter(topic=>session.domain==='auto' || (topic.domain || 'campus')===session.domain);
+  const activeTabIndex = Math.max(0, Object.keys(tabs).indexOf(session.active));
+
+  const aiNotice = data.ai ? `<div class="consent-box"><label class="checkline"><input type="checkbox" id="ai-consent" name="consent" data-change="consent"${session.consent?' checked':''}><span>Izinkan pengiriman pertanyaan, konteks, dan rujukan untuk dianalisis oleh AI.</span></label>
+          ${data.internet ? `<label class="checkline"><input type="checkbox" name="internet" data-change="internet"${session.internet?' checked':''}><span>Periksa juga situs resmi. StudentLaw memakai kata kunci topik atau tautan peraturan.</span></label>` : ''}<a class="link" href="/privasi">Rincian privasi</a></div>`
+    : data.aiState === 'auth_required' && data.authReady ? `<div class="consent-box ai-notice"><p class="small">Masuk dengan Google untuk menggunakan Analisis dengan AI, atau langsung tekan <em>Cari sumber</em>.</p><a class="btn btn-secondary" href="/masuk?peran=mahasiswa">Masuk dengan Google</a></div>` : '';
 
   return `<div class="wrap page claim-page">
-    <header class="claim-banner"><div class="heading-inline">${iBlock('spark')}<div><h1>Telusur Claim</h1><p>Periksa klaim kampus atau pertanyaan hukum Indonesia dengan rujukan yang bisa kamu buka.</p></div></div>
-      <div class="badge-row">${badge(data.ai?'Analisis AI opsional':'Sumber resmi',data.ai?'green':'gray')}</div></header>
+    <header class="claim-banner"><div class="heading-inline">${iBlock('spark')}<div><h1>Telusur Claim</h1><p>Periksa klaim kampus atau pertanyaan hukum Indonesia dengan rujukan yang bisa kamu buka.</p></div></div></header>
+    ${mobileNoteBarMarkup()}
     <div class="claim-layout"><div>
       <form class="surface stack claim-entry" data-form="claim" novalidate>
         ${session.formError ? `<div class="callout amber small" id="claim-form-error" role="alert" tabindex="-1">${esc(session.formError)}</div>` : ''}
@@ -475,24 +607,23 @@ function claim() {
           <label class="field"><span>${law?'Tanggal atau waktu kejadian':'Periode akademik atau waktu kejadian'}</span><input name="period" maxlength="40" placeholder="${law?'Contoh: November 2026':'Contoh: Ganjil 2026/2027'}" value="${esc(session.period)}"></label>
           <label class="field"><span>${law?'Tahap atau konteks umum':'Jenjang, semester, atau tahap'}</span><input name="study" maxlength="70" placeholder="${law?'Contoh: Barang sudah diterima':'Contoh: S1 semester pertama'}" value="${esc(session.study)}"></label></div>
         </details>
-        ${data.ai ? `<div class="consent-box"><label class="checkline"><input type="checkbox" id="ai-consent" name="consent" data-change="consent"${session.consent?' checked':''}><span>Izinkan pengiriman pertanyaan, konteks, dan rujukan ke ${esc(data.aiProvider)} untuk analisis AI.</span></label>
-          ${data.internet ? `<label class="checkline"><input type="checkbox" name="internet" data-change="internet"${session.internet?' checked':''}><span>Periksa juga situs resmi. StudentLaw memakai kata kunci topik atau tautan peraturan.</span></label>` : ''}<a class="link" href="/privasi">Rincian privasi</a></div>` : ''}
+        ${aiNotice}
         <div class="actions">
           ${data.ai ? `<button class="btn btn-primary" type="submit" name="intent" value="ai"${session.aiLoading?' disabled':''}>${icon('spark')} ${session.aiLoading?'Menganalisis…':'Analisis dengan AI'}</button>` : ''}
           <button class="btn ${data.ai?'btn-secondary':'btn-primary'}" type="submit" name="intent" value="search">${icon('search')} Cari sumber</button>
           ${session.aiLoading?`<button class="btn btn-quiet" type="button" data-action="cancel-ai">Batalkan</button>`:''}
         </div>
       </form>
-      <div class="tabs" role="tablist" aria-label="Panel pemeriksaan">${Object.entries(tabs).map(([key,label]) => `<button type="button" class="tab" role="tab" id="tab-${key}" aria-selected="${session.active === key}" tabindex="${session.active === key ? 0 : -1}" aria-controls="claim-panel" data-action="tab" data-tab="${key}">${label}</button>`).join('')}</div>
+      <div class="tabs" role="tablist" aria-label="Panel pemeriksaan" data-active="${activeTabIndex}">${Object.entries(tabs).map(([key,label]) => `<button type="button" class="tab" role="tab" id="tab-${key}" aria-label="${esc(label)}" aria-selected="${session.active === key}" tabindex="${session.active === key ? 0 : -1}" aria-controls="claim-panel" data-action="tab" data-tab="${key}"><span class="tab-long">${label}</span><span class="tab-short" aria-hidden="true">${tabShorts[key]}</span></button>`).join('')}</div>
       <section role="tabpanel" id="claim-panel" aria-labelledby="tab-${session.active}">${panel()}</section>
     </div>${claimNote()}</div>
   </div>`;
 }
 
-function claimNote() {
+function claimNoteBody() {
   const selected = sourcePool().find(item => item.id === session.selected);
   const activeSource = selected || currentSource();
-  return `<aside class="surface claim-side stack"><div class="surface-heading"><div class="badge-row">${badge('Sesi sementara','slim')}</div><h2>Catatan Pemeriksaan</h2></div>
+  return `<div class="surface-heading"><div class="badge-row">${badge('Sesi sementara','slim')}</div><h2>Catatan Pemeriksaan</h2></div>
     <dl><div><dt>Pertanyaan</dt><dd>${present(session.query)}</dd></div>
     <div><dt>Konteks</dt><dd>${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ') || 'Belum diisi'}</dd></div>
     <div><dt>Rujukan</dt><dd>${sources().length ? sources().map(item=>item.origin==='internet' ? `<a class="link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>` : `<a class="link" href="${detailHref(item)}">${esc(item.title)}</a>`).join('<br>') : 'Belum dipilih'}</dd></div>
@@ -502,7 +633,20 @@ function claimNote() {
     <div><dt>Draf konfirmasi</dt><dd>${session.draft ? session.reviewed ? 'Sudah ditinjau' : 'Perlu ditinjau' : 'Belum dibuat'}</dd></div>
     ${session.received.answer ? `<div><dt>Jawaban yang diterima</dt><dd>${esc(session.received.answer)}${session.received.source ? `<br>${esc(session.received.source)}` : ''}${session.received.date ? ` · ${dateLabel(session.received.date)}` : ''}</dd></div>` : ''}</dl>
     <details class="note-details"><summary>Penyimpanan catatan</summary><p class="meta">Catatan dan draf tersimpan di halaman dan hilang saat kamu memuat ulang.</p></details>
-    <button type="button" class="btn btn-quiet" data-action="clear"${session.started || session.query || session.draft ? '' : ' disabled'}>Hapus catatan</button></aside>`;
+    <button type="button" class="btn btn-quiet" data-action="clear"${session.started || session.query || session.draft ? '' : ' disabled'}>Hapus catatan</button>`;
+}
+
+function claimNote() {
+  return `<aside class="surface claim-side stack">${claimNoteBody()}</aside>`;
+}
+
+function syncNotePanels() {
+  const notePanel = document.querySelector('.claim-side');
+  if (notePanel) notePanel.outerHTML = claimNote();
+  const noteBar = document.getElementById('mobile-note-bar');
+  if (noteBar) noteBar.outerHTML = mobileNoteBarMarkup();
+  const sheetBody = document.getElementById('note-sheet-body');
+  if (sheetBody) sheetBody.innerHTML = claimNoteBody();
 }
 
 function sourceLink(item, label = 'Buka sumber asli') { return external(item.url,label); }
@@ -552,8 +696,8 @@ function aiAnswer() {
     return `<details class="ai-source"><summary>${esc(item?.title || entry.title)} · ${esc(entry.location)}</summary>${sourceDetails(entry,item)}</details>`;
   }).join('');
   return `<article class="surface ai-answer stack" id="ai-outcome" tabindex="-1">
-    <div class="badge-row">${stateBadge(result.status==='insufficient' && !result.retrieval.warning ? 'absent' : result.evidence.length?'available':'absent')}${badge(result.origin==='bozrouter'?'Analisis berbantuan AI':'Penelusuran sumber','gray')}</div>
-    <div><h2>Dasar informasi</h2><h3>${result.origin==='bozrouter'?'Inti klaim':'Ringkasan rujukan'}</h3><p class="ai-lede">${esc(result.summary.text)}</p>
+    <div class="badge-row">${stateBadge(result.status==='insufficient' && !result.retrieval.warning ? 'absent' : result.evidence.length?'available':'absent')}${badge(result.origin==='ai'?'Analisis berbantuan AI':'Penelusuran sumber','gray')}</div>
+    <div><h2>Dasar informasi</h2><h3>${result.origin==='ai'?'Inti klaim':'Ringkasan rujukan'}</h3><p class="ai-lede">${esc(result.summary.text)}</p>
     ${[session.scope,session.study,session.period].some(Boolean) ? `<p class="meta">${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>
     ${result.retrieval.warning ? note(result.retrieval.warning,'amber') : ''}
     ${result.requirements.length ? `<section class="stack"><h3>Syarat yang disebut sumber</h3>${result.requirements.map(row=>`<div class="kt-claim"><p>${esc(row.text)}</p>${excerpts(row.evidenceIds)}</div>`).join('')}</section>` : ''}
@@ -567,7 +711,7 @@ function aiAnswer() {
     </article>`;
 }
 
-const termsGuide = {'PRS':'Perubahan Rencana Studi','UPPS':'Unit Pengelola Program Studi','SKS':'Satuan Kredit Semester','IPS':'Indeks Prestasi Semester','BPP':'Biaya Penyelenggaraan Pendidikan'};
+const termsGuide = {'PRS':'Perubahan Rencana Studi','UPPS':'Unit Pengelola Program Studi','SKS':'Satuan Kredit Semester','IPS':'Indeks Prestasi Semester','BPP':'Biaya Penyelenggaraan Pendidikan','TAK':'Transkrip Aktivitas Kemahasiswaan','EPrT':'English Proficiency Test','RPL':'Rekognisi Pembelajaran Lampau','WRAP':'Work-Ready Programs','UKM':'Unit Kegiatan Mahasiswa','PPKPT':'Pencegahan dan Penanganan Kekerasan di Perguruan Tinggi'};
 function glossary(item) {
   const content = [item.requirement,item.summary,...sourceEvidence(item).map(row=>row.text)].join(' ');
   const found = Object.entries(termsGuide).filter(([key])=>new RegExp('\\b'+key+'\\b').test(content));
@@ -739,7 +883,7 @@ const canEdit = () => ['owner','editor'].includes(data.role);
 const canReview = () => ['owner','reviewer'].includes(data.role);
 
 function management() {
-  const heading = `<div class="page-head"><p class="eyebrow"><span class="eyebrow-dot"></span> Administrasi</p><h1>Kelola konten</h1><p class="lede">Siapkan sumber, tinjau metadata, dan terbitkan ke portal.</p>${data.role?`<div class="badge-row cms-role-badge">${badge(roleLabels[data.role],'green')}</div>`:''}</div>`;
+  const heading = `${mobileBackBar('/portal', 'Beranda')}<div class="page-head"><p class="eyebrow">Administrasi</p><h1>Kelola konten</h1><p class="lede">Siapkan sumber, tinjau metadata, dan terbitkan ke portal.</p>${data.role?`<div class="badge-row cms-role-badge">${badge(roleLabels[data.role],'green')}</div>`:''}</div>`;
   if (!data.role) return `<div class="wrap page">${heading}${empty('Ruang pengelola',data.identity.signedIn
     ? 'Akun ini memiliki akses mahasiswa. Peran redaksi ditetapkan oleh Administrator.'
     : 'Masuk dengan akun ' + providerLabel() + ' yang diberi peran redaksi.',
@@ -748,7 +892,7 @@ function management() {
   const form = cms.edit ? `<form class="surface stack" data-form="cms"><h2>${cms.edit.source_id ? 'Sunting draf' : 'Buat draf'}</h2>
     <label class="field"><span>Kategori</span><select name="category">${categories.map(item => `<option${item === formValue.category ? ' selected' : ''}>${item}</option>`).join('')}</select></label>
     <label class="field"><span>Topik</span><select name="topic"><option value="">Pilih topik</option>${topics.map(item => `<option${item === formValue.topic ? ' selected' : ''}>${item}</option>`).join('')}</select></label>
-    <div class="form-row">${cmsFields.map(([name,label,max,required,type = 'text']) => `<label class="field"><span>${label}</span>${type === 'textarea'
+    <div class="form-row">${cmsFields.map(([name,label,max,required,type = 'text']) => `<label class="field${type === 'textarea' ? ' field-wide' : ''}"><span>${label}</span>${type === 'textarea'
       ? `<textarea name="${name}" maxlength="${max}"${required ? ' required' : ''}>${esc(formValue[name])}</textarea>`
       : `<input name="${name}" type="${type}" maxlength="${max}" value="${esc(formValue[name])}"${required ? ' required' : ''}>`}</label>`).join('')}</div>
     <label class="checkline"><input type="checkbox" name="indexed"${formValue.indexed ? ' checked' : ''}><span>Kutipan sudah diperiksa dan boleh digunakan untuk analisis.</span></label>
@@ -831,7 +975,7 @@ async function api(url, data, signal) {
 async function refreshData(signal) {
   const output = await api('/api/catalogue',undefined,signal);
   data.items = mergeCatalogue(official,output.items);
-  Object.assign(data,{ai:output.ai,internet:output.internet,origin:output.origin || 'bundle',aiProvider:output.aiProvider || data.aiProvider,authProvider:output.authProvider || data.authProvider,role:output.role,identity:output.identity ?? data.identity,connected:true});
+  Object.assign(data,{ai:output.ai,aiState:output.aiState || (output.ai ? 'ready' : 'unconfigured'),internet:output.internet,origin:output.origin || 'bundle',aiProvider:output.aiProvider || data.aiProvider,authProvider:output.authProvider || 'google',authReady:Boolean(output.authReady),role:output.role,identity:output.identity ?? data.identity,connected:true});
 }
 
 async function loadCms() {
@@ -883,6 +1027,8 @@ function setTab(tab, focus = true) {
   if (tab !== 'evidence') session.inspected = false;
   const panel = document.getElementById('claim-panel');
   if (!panel) { render(focus ? `tab-${tab}` : ''); return; }
+  const tabBar = document.querySelector('.tabs[role="tablist"]');
+  if (tabBar) tabBar.dataset.active = String(Math.max(0, Object.keys(tabs).indexOf(tab)));
   for (const tabButton of document.querySelectorAll('[role="tab"][data-tab]')) {
     const active = tabButton.dataset.tab===tab;
     tabButton.setAttribute('aria-selected',String(active));
@@ -890,6 +1036,7 @@ function setTab(tab, focus = true) {
   }
   panel.setAttribute('aria-labelledby','tab-' + tab);
   panel.innerHTML = {evidence,compare,confirm}[tab]();
+  autoSizeTextareas(panel);
   movePanel(panel.firstElementChild);
   if (focus) document.getElementById('tab-' + tab)?.focus({preventScroll:true});
 }
@@ -966,13 +1113,96 @@ async function copyDraft() {
   }
 }
 
+function showNoteSheet() {
+  document.getElementById('note-sheet')?.remove();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'note-sheet';
+  dialog.className = 'note-sheet stack';
+  dialog.innerHTML = `<div class="sheet-handle" aria-hidden="true"></div><div class="stack" id="note-sheet-body">${claimNoteBody()}</div><form method="dialog"><button class="btn btn-secondary" style="width:100%">Tutup</button></form>`;
+  document.body.append(dialog);
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  dialog.showModal();
+}
+
+function animateDetails(summary) {
+  const details = summary.parentElement;
+  if (!details || details.tagName !== 'DETAILS' || reduceMotion.matches || !details.animate) return false;
+  details._anim?.cancel();
+  details.style.overflow = 'hidden';
+  if (!details.open) {
+    const startHeight = details.offsetHeight;
+    details.open = true;
+    const endHeight = details.scrollHeight;
+    const anim = details.animate([{height:`${startHeight}px`},{height:`${endHeight}px`}],{duration:260,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
+    details._anim = anim;
+    anim.onfinish = anim.oncancel = () => {
+      if (details._anim === anim) details._anim = null;
+      details.style.overflow = '';
+    };
+  } else {
+    const startHeight = details.offsetHeight;
+    details.open = false;
+    const endHeight = details.offsetHeight;
+    details.open = true;
+    const anim = details.animate([{height:`${startHeight}px`},{height:`${endHeight}px`}],{duration:210,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
+    details._anim = anim;
+    anim.onfinish = () => {
+      details._anim = null;
+      details.open = false;
+      details.style.overflow = '';
+    };
+    anim.oncancel = () => {
+      if (details._anim === anim) details._anim = null;
+      details.style.overflow = '';
+    };
+  }
+  return true;
+}
+
+function clearPress() {
+  if (pressingElement) pressingElement.classList.remove('is-pressing');
+  pressingElement = null;
+  pressOrigin = null;
+}
+
+document.addEventListener('touchstart', () => {}, {passive:true});
+document.addEventListener('pointerdown', event => {
+  if (event.button && event.button !== 0) return;
+  const target = event.target.closest('.btn, .icon-btn, .quick, .role-option, .article-card, .welcome-feature, .pill, .chip, .tab, .scope-option span, .list-item, .glass-tab, .mobile-back-pill, .citation-chip, summary');
+  if (!target || target.disabled) return;
+  clearPress();
+  pressingElement = target;
+  pressOrigin = {x:event.clientX, y:event.clientY};
+  target.classList.add('is-pressing');
+}, {passive:true});
+
+document.addEventListener('pointermove', event => {
+  if (!pressingElement || !pressOrigin) return;
+  if (Math.hypot(event.clientX - pressOrigin.x, event.clientY - pressOrigin.y) > 8) clearPress();
+}, {passive:true});
+document.addEventListener('pointerup', clearPress, {passive:true});
+document.addEventListener('pointercancel', clearPress, {passive:true});
+
+window.addEventListener('scroll', () => {
+  clearPress();
+  if (scrollTicking) return;
+  scrollTicking = true;
+  requestAnimationFrame(() => {
+    scrollTicking = false;
+    document.body.classList.toggle('is-scrolled', window.scrollY > 8);
+  });
+}, {passive:true});
+
 document.addEventListener('click', event => {
   const control = event.target.closest('[data-action]');
   if (control) {
     const {action, tab, category, id, revision, index, role, email} = control.dataset;
     switch (action) {
       case 'entry-role':
-        history.replaceState(null,'','/masuk?peran=' + chooseRole(role));
+        history.replaceState({cursor:historyCursor},'','/masuk?peran=' + chooseRole(role));
         render('role-' + chooseRole(role));
         break;
       case 'role-remove': editRole({action:'remove',email}); break;
@@ -987,13 +1217,12 @@ document.addEventListener('click', event => {
         if (marked.has(id)) marked.delete(id);
         else if (marked.size < 2) marked.add(id);
         else { toast('Lepas salah satu rujukan sebelum memilih yang lain.'); break; }
-        render();
-        document.querySelector(`[data-action="mark"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+        syncMarkedRows();
         break;
       }
       case 'clear-marks':
         marked.clear();
-        render();
+        syncMarkedRows();
         break;
       case 'compare-marks': {
         const ids = [...marked];
@@ -1037,7 +1266,11 @@ document.addEventListener('click', event => {
         nav('/kelola');
         break;
       }
+      case 'open-note-sheet':
+        showNoteSheet();
+        break;
       case 'clear':
+        document.getElementById('note-sheet')?.close();
         invalidate();
         session = createSession();
         render('query');
@@ -1070,6 +1303,11 @@ document.addEventListener('click', event => {
     }
     return;
   }
+  const summary = event.target.closest('summary');
+  if (summary && !event.target.closest('a, button, input') && animateDetails(summary)) {
+    event.preventDefault();
+    return;
+  }
   const link = event.target.closest('a[href]');
   if (!link || event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.hasAttribute('download')) return;
   if (link.hasAttribute('data-auth-enter')) {
@@ -1094,6 +1332,11 @@ document.addEventListener('click', event => {
   }
   if (!href?.startsWith('/') || href.startsWith('//')) return;
   event.preventDefault();
+  document.getElementById('note-sheet')?.close();
+  if (link.closest('#mobile-navigation') && href === route().path && window.scrollY > 36) {
+    window.scrollTo({top:0, behavior:reduceMotion.matches ? 'instant' : 'smooth'});
+    return;
+  }
   nav(href);
 });
 
@@ -1147,7 +1390,7 @@ document.addEventListener('submit', event => {
         return;
       }
       if (intent === 'ai' && !consent) {
-        claimError('Centang persetujuan sebelum mengirim pertanyaan ke BozRouter.','ai-consent');
+        claimError('Centang persetujuan sebelum menjalankan analisis AI.','ai-consent');
         return;
       }
       if (!query && !sources().length) {
@@ -1221,6 +1464,7 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('input', event => {
   const input = event.target;
+  if (input.tagName === 'TEXTAREA') autoSizeTextareas(input.parentElement || app);
   if (input.closest('[data-form="claim"]') && ['query','scope','study','period'].includes(input.name)) {
     session[input.name] = input.value;
     session.contextDirty = true;
@@ -1251,12 +1495,11 @@ document.addEventListener('input', event => {
     const section = document.querySelector('#claim-panel');
     section?.querySelector('#ai-outcome')?.remove();
     section?.querySelector('.internet-panel')?.remove();
-    const notePanel = document.querySelector('.claim-side');
-    if (notePanel) notePanel.outerHTML = claimNote();
+    syncNotePanels();
   }
   if (input.dataset.input === 'comparison-reason') {
     session.reason = input.value;
-    document.querySelector('.claim-side').outerHTML = claimNote();
+    syncNotePanels();
   }
   if (input.dataset.input === 'draft-field') {
     if (!session.draftFields) session.draft = makeDraft();
@@ -1271,7 +1514,7 @@ document.addEventListener('input', event => {
     review.disabled = !session.draft;
     document.querySelector('#copy').disabled = true;
     document.querySelector('#claim-panel [role="status"]')?.remove();
-    document.querySelector('.claim-side').outerHTML = claimNote();
+    syncNotePanels();
   }
 });
 
@@ -1279,7 +1522,7 @@ document.addEventListener('change', event => {
   const input = event.target;
   if (input.name === 'selected' && input.closest('[data-form="choice"]')) {
     saveChoice(input.closest('form'));
-    document.querySelector('.claim-side').outerHTML = claimNote();
+    syncNotePanels();
     return;
   }
   switch (input.dataset.change) {
@@ -1322,10 +1565,18 @@ document.addEventListener('change', event => {
 });
 
 window.addEventListener('pageshow',()=>document.getElementById('auth-launch-wait')?.remove());
-window.addEventListener('popstate',()=>{
+window.addEventListener('popstate', event => {
+  scrollMemory.set(historyCursor, window.scrollY);
+  const nextCursor = typeof event.state?.cursor === 'number' ? event.state.cursor : 0;
+  const direction = nextCursor < historyCursor ? 'back' : nextCursor > historyCursor ? 'forward' : 'tab';
+  historyCursor = nextCursor;
   if (route().path !== '/masuk/lanjut') Object.assign(entryFlow,{request:'',error:''});
-  render();
-  app.focus({preventScroll:true});
+  const savedScroll = scrollMemory.get(historyCursor) ?? 0;
+  withViewTransition(direction, () => {
+    render();
+    window.scrollTo({top:savedScroll, behavior:'instant'});
+    app.focus({preventScroll:true});
+  });
 });
 catalogueReady = refreshData(AbortSignal.timeout(8000)).catch(()=>{
   cms.error = 'Pengelolaan konten sedang tidak tersedia.';

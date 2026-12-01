@@ -16,7 +16,7 @@ const fail = (message,status) => Response.json({message},{status,headers:{...res
 const output = payload => Response.json(payload,{headers:{...responseHeaders,'Cache-Control':'no-store'}});
 const text = (value,max) => typeof value === 'string' ? value.trim().slice(0,max) : '';
 const configuredAi = env => env.AI_ENABLED === 'true' && Boolean(env.AI_API_KEY && env.AI_MODEL && allowedUrl(env.AI_API_URL));
-const guestAi = env => Boolean(env.DB && env.AI_GUEST_ENABLED === 'true' && env.AI_QUOTA_SECRET);
+const guestAi = env => Boolean(env.AI_GUEST_ENABLED === 'true' && env.AI_QUOTA_SECRET);
 const normalizeEmail = value => String(value ?? '').trim().toLowerCase();
 const emailFormat = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
@@ -27,31 +27,22 @@ function allowedUrl(value) {
   } catch { return ''; }
 }
 
+const emptyIdentity = {id:'',email:'',name:'',authoritative:false};
+
 async function sessionIdentity(request,env) {
   const google = googleSettings(env);
-  if (google) return googleSessionIdentity(request,google);
-  const id = request.headers.get('oai-authenticated-user-id') ?? '';
-  const email = id ? normalizeEmail(request.headers.get('oai-authenticated-user-email')) : '';
-  let name = id ? request.headers.get('oai-authenticated-user-full-name') ?? '' : '';
-  if (name && request.headers.get('oai-authenticated-user-full-name-encoding') === 'percent-encoded-utf-8') {
-    try { name = decodeURIComponent(name); } catch { name = ''; }
-  }
-  return {id,email,name:text(name,80),authoritative:true};
+  return google ? googleSessionIdentity(request,google) : emptyIdentity;
 }
 
 async function access(request,env,identity = null) {
   const person = identity ?? await sessionIdentity(request,env);
   if (!person.id || !person.authoritative || !env.DB) return {role:null,person};
-  const ownerEmail = normalizeEmail(googleSettings(env) && env.GOOGLE_ADMIN_EMAIL ? env.GOOGLE_ADMIN_EMAIL : env.CMS_OWNER_EMAIL);
+  const ownerEmail = normalizeEmail(env.GOOGLE_ADMIN_EMAIL || env.CMS_OWNER_EMAIL);
   if (ownerEmail && person.email === ownerEmail) return {role:'owner',person};
-  if (!ownerEmail) {
-    const legacy = await env.DB.prepare('SELECT user_id FROM cms_owner WHERE slot=1').first();
-    if (legacy?.user_id === person.id && !googleSettings(env)) return {role:'owner',person};
-  }
   const stored = person.email ? await env.DB.prepare('SELECT role FROM cms_roles WHERE email=?').bind(person.email).first() : null;
-  if (googleSettings(env)) return {role:stored?.role ?? null,person};
+  if (stored?.role) return {role:stored.role,person};
   const listed = value => String(value ?? '').split(',').map(normalizeEmail).filter(Boolean).includes(person.email);
-  const role = stored?.role ?? (listed(env.CMS_REVIEWERS) ? 'reviewer' : listed(env.CMS_EDITORS) ? 'editor' : null);
+  const role = listed(env.CMS_REVIEWERS) ? 'reviewer' : listed(env.CMS_EDITORS) ? 'editor' : null;
   return {role,person};
 }
 
@@ -124,6 +115,7 @@ async function readJson(request, limit = 12000) {
 
 async function cms(request,env) {
   const {role,person} = await access(request,env);
+  if (!env.DB) return fail('Basis data pengelolaan konten belum terhubung.',503);
   if (request.method === 'GET') {
     if (!role) return fail('Akses pengelola diperlukan.',403);
     const rows = (await env.DB.prepare('SELECT * FROM editorial_versions ORDER BY updated_at DESC, revision DESC LIMIT 300').all()).results;
@@ -181,6 +173,7 @@ async function cms(request,env) {
 async function cmsRoles(request,env) {
   const {role,person} = await access(request,env);
   if (role!=='owner') return fail('Akses Administrator diperlukan untuk mengelola peran.',403);
+  if (!env.DB) return fail('Basis data pengelolaan konten belum terhubung.',503);
   const db = env.DB;
   if (request.method==='GET') {
     const rows = (await db.prepare('SELECT email, role, updated_at FROM cms_roles ORDER BY email LIMIT 200').all()).results;
@@ -208,7 +201,7 @@ const providerInstruction = [
   'Pisahkan klaim, syarat, dan ketidakpastian. Bedakan aturan kampus dan hukum Indonesia, tanggal terbit dan berlaku, serta fakta umum dan kasus pribadi. Jika aturan berubah, minta tanggal kejadian. Temuan internet hanya petunjuk awal.',
   'Kutip ID bukti persis. Jangan menebak pasal, URL, atau hasil kasus. Bila bukti tidak cukup, jawab insufficient dan sebutkan apa yang perlu dikonfirmasi.',
   'Keluarkan hanya JSON: {"status":"answered|conditional|insufficient","summary":{"text":"inti jawaban","evidence_ids":["id"]},"claims":[{"statement":"klaim","evidence_ids":["id"],"scope":"","limitation":""}],"requirements":[{"text":"syarat","evidence_ids":["id"]}],"missing_information":["hal yang belum jelas"],"confirmation_question":"satu pertanyaan netral"}',
-  'Maksimal dua entri per daftar. Setiap klaim dan syarat memerlukan bukti. Jika tidak cukup bukti, daftar klaim, syarat, dan ID ringkasan boleh kosong.'
+  'Maksimal empat entri per daftar agar jawaban lengkap dan terstruktur. Setiap klaim dan syarat memerlukan bukti. Jika tidak cukup bukti, daftar klaim, syarat, dan ID ringkasan boleh kosong.'
 ].join(' ');
 
 async function quotaHash(value,secret) {
@@ -219,17 +212,38 @@ async function quotaHash(value,secret) {
   return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-async function claimQuota(db,person,request,secret) {
-  if (!db) return Boolean(person.id);
+const memoryUsage = new Map();
+
+function claimMemoryQuota(actor,bucket,limit,secret) {
+  for (const key of memoryUsage.keys()) {
+    const [,stamp] = key.split('|');
+    if (Number(stamp) < bucket - 2) memoryUsage.delete(key);
+  }
+  const actorKey = actor + '|' + bucket;
+  const next = (memoryUsage.get(actorKey) ?? 0) + 1;
+  if (next > limit) return false;
+  if (secret) {
+    const globalKey = 'studentlaw-global|' + bucket;
+    const globalNext = (memoryUsage.get(globalKey) ?? 0) + 1;
+    if (globalNext > 48) return false;
+    memoryUsage.set(globalKey,globalNext);
+  }
+  memoryUsage.set(actorKey,next);
+  return true;
+}
+
+async function claimQuota(db,person,request,secret,clientIp = '') {
   const bucket = Math.floor(Date.now() / 600000);
-  const address = (request.headers.get('cf-connecting-ip') || '').trim();
+  const address = (request.headers.get('cf-connecting-ip') || request.headers.get('x-nf-client-connection-ip') || clientIp || '').trim();
   const network = /^[0-9a-f:.]{2,45}$/i.test(address) ? address : 'shared';
   const actor = person.id ? await quotaHash(person.id,secret) : 'guest-' + await quotaHash(bucket + ':' + network,secret);
-  const increment = (id,limit) => db.prepare(`INSERT INTO ai_usage (actor,bucket,attempts) VALUES (?,?,1)
-    ON CONFLICT(actor,bucket) DO UPDATE SET attempts=attempts+1 WHERE attempts<?`).bind(id,bucket,limit);
+  const limit = person.id ? 12 : 5;
+  if (!db) return person.id || secret ? claimMemoryQuota(actor,bucket,limit,secret) : false;
+  const increment = (id,max) => db.prepare(`INSERT INTO ai_usage (actor,bucket,attempts) VALUES (?,?,1)
+    ON CONFLICT(actor,bucket) DO UPDATE SET attempts=attempts+1 WHERE attempts<?`).bind(id,bucket,max);
   const results = await db.batch([
     db.prepare('DELETE FROM ai_usage WHERE bucket < ?').bind(bucket - 2),
-    increment(actor,person.id ? 12 : 5)
+    increment(actor,limit)
   ]);
   if (!results[1].meta.changes) return false;
   if (!secret) return true;
@@ -237,7 +251,7 @@ async function claimQuota(db,person,request,secret) {
   return Boolean(global.meta.changes);
 }
 
-async function analyze(request,env) {
+async function analyze(request,env,ctx = {}) {
   if (!configuredAi(env)) return fail('Analisis AI sedang tidak tersedia. Sumber dan bantuan konfirmasi tetap bisa digunakan.',503);
   const person = await sessionIdentity(request,env);
   if (!person.id && !guestAi(env)) return fail('Masuk ke StudentLaw untuk menggunakan analisis AI.',401);
@@ -252,12 +266,19 @@ async function analyze(request,env) {
   const published = await publicItems(env).catch(()=>[]);
   const {items,origin:database} = await readKnowledge(env.DB,published);
   const domain = claimDomain(input?.domain,[query,scope].join(' '));
-  const scoped = sourcesForDomain(items,domain);
+  let scoped = sourcesForDomain(items,domain);
   const explicit = suppliedIds.filter(id=>scoped.some(item=>item.id===id && !item.historical));
   const context = {scope,study,period};
-  const primary = selectEvidence(scoped,query,explicit,context).slice(0,5).map(entry=>({...entry,origin:database}));
+  let primary = selectEvidence(scoped,query,explicit,context).slice(0,7).map(entry=>({...entry,origin:database}));
+  if (!primary.length && !['law','campus'].includes(input?.domain) && domain !== 'auto') {
+    const cross = selectEvidence(items,query,[],context).slice(0,7).map(entry=>({...entry,origin:database}));
+    if (cross.length) {
+      primary = cross;
+      scoped = items;
+    }
+  }
   const wantsWeb = input.internet === true && env.AI_INTERNET_ENABLED !== 'false';
-  if ((wantsWeb || primary.length) && !await claimQuota(env.DB,person,request,env.AI_QUOTA_SECRET)) return fail('Batas penggunaan sementara tercapai. Coba lagi beberapa menit atau lanjutkan dengan sumber resmi.',429);
+  if ((wantsWeb || primary.length) && !await claimQuota(env.DB,person,request,env.AI_QUOTA_SECRET,ctx?.ip)) return fail('Batas penggunaan sementara tercapai. Coba lagi beberapa menit atau lanjutkan dengan sumber resmi.',429);
   const supportingIds = [...new Set([...primary.map(row=>row.sourceId),...explicit])];
   const supportingItems = supportingIds.map(id=>scoped.find(item=>item.id===id)).filter(Boolean);
   const legalMatches = findSources(scoped.filter(item=>item.domain==='law' && !item.historical),query).slice(0,4);
@@ -287,14 +308,14 @@ async function analyze(request,env) {
   if (!evidence.length) return fallback('Penelusuran ini belum menemukan bagian sumber yang cukup untuk menjawab pertanyaan.');
 
   const invalidResult = () => fallback('Rujukan yang ditemukan dapat diperiksa langsung.','Keluaran AI belum dapat dicocokkan dengan rujukan.');
-  const modelEvidence = evidence.slice(0,domain==='law' ? 4 : 5);
+  const modelEvidence = evidence.slice(0,domain==='law' ? 5 : 7);
   const signal = AbortSignal.timeout(25000);
   let response;
   try {
     response = await fetch(env.AI_API_URL,{
       method:'POST', headers:{Accept:'application/json','Content-Type':'application/json','User-Agent':'StudentLaw/4 (Telusur Claim)',Authorization:'Bearer ' + env.AI_API_KEY},
       body:JSON.stringify({
-        model:env.AI_MODEL,stream:false,max_tokens:850,response_format:{type:'json_object'},
+        model:env.AI_MODEL,stream:false,max_tokens:1200,response_format:{type:'json_object'},
         messages:[
           {role:'system',content:providerInstruction},
           {role:'user',content:JSON.stringify({query,scope,study,period,evidence:modelEvidence.map(({id,title,location,text,scope,version,effective,period,origin})=>({
@@ -327,13 +348,13 @@ async function analyze(request,env) {
     return invalidResult();
   }
   if (!analysis) return invalidResult();
-  return output({result:composeClaim({analysis,origin:'bozrouter',query,context,sourceIds:compareIds,
+  return output({result:composeClaim({analysis,origin:'ai',query,context,sourceIds:compareIds,
     database,online:await webTask,evidence,items,recipients:recipientHints})});
 }
 
 export function createHandler(assets) {
   return {
-    async fetch(request,env = {}) {
+    async fetch(request,env = {},ctx = {}) {
       const url = new URL(request.url);
       const path = url.pathname;
       if (['/auth/google','/auth/google/callback','/auth/google/keluar'].includes(path)) return handleGoogleAuth(request,env);
@@ -350,12 +371,15 @@ export function createHandler(assets) {
             ]);
             const {items,origin} = await readKnowledge(env.DB,published);
             const signedIn = Boolean(permission.person.id);
-            return output({items,origin,ai:configuredAi(env) && (signedIn || guestAi(env)),internet:env.AI_INTERNET_ENABLED !== 'false',
-              aiProvider:'BozRouter',authProvider:googleSettings(env) ? 'google' : 'chatgpt',role:permission.role,identity:{signedIn,name:permission.person.name}});
+            const hasAiConfig = configuredAi(env);
+            const aiReady = hasAiConfig && (signedIn || guestAi(env));
+            const aiState = !hasAiConfig ? 'unconfigured' : aiReady ? 'ready' : 'auth_required';
+            return output({items,origin,ai:aiReady,aiState,internet:env.AI_INTERNET_ENABLED !== 'false',
+              aiProvider:'AI StudentLaw',authProvider:'google',authReady:Boolean(googleSettings(env)),role:permission.role,identity:{signedIn,name:permission.person.name}});
           }
           if (path === '/api/cms/roles') return await cmsRoles(request,env);
           if (path === '/api/cms') return await cms(request,env);
-          if (path === '/api/analyze' && request.method === 'POST') return await analyze(request,env);
+          if (path === '/api/analyze' && request.method === 'POST') return await analyze(request,env,ctx);
           return fail('Endpoint tidak ditemukan.',404);
         } catch {
           return fail('Layanan ini sedang tidak tersedia. Coba lagi sebentar.',503);
