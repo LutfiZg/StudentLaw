@@ -1,0 +1,361 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
+import {findSources,official,selectEvidence,mergeCatalogue,services} from '../public/catalogue.js';
+import {claimDomain,sourcesForDomain} from '../public/law.js';
+import {createHandler} from '../src/worker.js';
+import {safeWebUrl,readableQuote,searchOfficialInternet} from '../src/internet.js';
+import {validateClaim} from '../src/claim-result.js';
+import {sqliteBinding} from './sqlite.mjs';
+import {accessDestination,guestPath,signInPath} from '../public/entrance.js';
+
+const db = new DatabaseSync(':memory:');
+for (const migration of ['0000_studentlaw','0001_ai_usage','0002_knowledge_sources','0003_cms_roles']) db.exec(await readFile(`drizzle/${migration}.sql`,'utf8'));
+const env = {DB:sqliteBinding(db),CMS_OWNER_EMAIL:'owner@example.test'};
+const handler = createHandler(async path => path === '/index.html' ? {body:'StudentLaw',type:'text/html'} : null);
+const base = 'https://studentlaw.test';
+function req(path,value,user='',origin=base,override=env) {
+  const headers = {origin};
+  if (value !== undefined) headers['Content-Type'] = 'application/json';
+  if (user) {
+    headers['oai-authenticated-user-id'] = user;
+    headers['oai-authenticated-user-email'] = user + '@example.test';
+  }
+  return handler.fetch(new Request(base + path,{
+    method:value === undefined ? 'GET' : 'POST', headers, body:value === undefined ? undefined : JSON.stringify(value)
+  }),override);
+}
+const catalog = async (user) => (await req('/api/catalogue',undefined,user)).json();
+assert.equal(findSources(official,'Bolehkah cuti semester pertama?')[0].id,'pedoman-cuti-2026');
+assert.equal(findSources(official,'Berapa harga bitcoin hari ini?').length,0);
+assert.equal(selectEvidence(official,'Berapa harga bitcoin hari ini?').length,0);
+assert.ok(selectEvidence(official,'Berapa SKS semester awal?').some(row => row.id === 'sks-awal'));
+assert.equal(findSources(official,'xyzproyek').length,0);
+for (const name of ['UU 27/2022','UU Nomor 27 Tahun 2022','Undang-Undang No. 27 Tahun 2022']) {
+  assert.deepEqual(findSources(official,name).map(item=>item.id),['uu-pdp']);
+}
+assert.deepEqual(findSources(official,'Peraturan Pemerintah Nomor 80 Tahun 2019').map(item=>item.id),['hukum-pmse']);
+assert.deepEqual(findSources(official,'UU 999/2022'),[]);
+assert.deepEqual(findSources(official,'Bandingkan UU 27/2022 dan UU 1/2024').map(item=>item.id).sort(),['hukum-ite','uu-pdp']);
+assert.equal(selectEvidence(official,'Apakah PKWT boleh masa percobaan pada Pasal 86 UU 27/2026?')[0].id,'hukum-kerja-2026-percobaan');
+assert.ok(selectEvidence(official,'Boleh mengajukan cuti akademik saat semester pertama?').some(row=>row.sourceId==='pedoman-cuti-2026'));
+
+const cases = [
+  ['Apakah barang rusak dari marketplace bisa diretur?','hukum-pmse-retur'],
+  ['Apakah kontrak PKWT boleh mensyaratkan masa percobaan?','hukum-kerja-2026-percobaan'],
+  ['Kapan perusahaan harus memberitahukan kebocoran data pribadi?','uu-pdp-bocor'],
+  ['Apa saja syarat sah perjanjian menurut KUH Perdata?','hukum-kontrak-syarat'],
+  ['Apakah polisi harus membolehkan pendampingan advokat saat diperiksa?','hukum-kuhap-hak'],
+  ['Apakah helm SNI wajib untuk penumpang?','hukum-lalin-helm']
+];
+const law = sourcesForDomain(official,'law');
+const evidenceIds = official.flatMap(source=>source.evidence?.map(row=>row.id) ?? []);
+assert.ok(law.length >= 50);
+assert.ok(law.filter(row=>row.indexed).length >= 25);
+assert.equal(new Set(evidenceIds).size,evidenceIds.length);
+for (const [query,expected] of cases) {
+  const domain = claimDomain('auto',query);
+  const results = selectEvidence(sourcesForDomain(official,domain),query);
+  assert.equal(domain,'law');
+  assert.equal(results[0].id,expected);
+  assert.ok(results.every(row=>law.some(source=>source.id===row.sourceId && !source.historical)));
+}
+assert.equal(claimDomain('auto','Bolehkah cuti semester pertama?'),'campus');
+assert.equal(claimDomain('campus',cases[0][0]),'campus');
+assert.equal(selectEvidence(law,'Berapa harga bitcoin hari ini?').length,0);
+
+assert.equal(official.length,new Set(official.map(row => row.id)).size);
+assert.ok(official.every(row=>(row.serviceIds ?? []).every(id=>services.some(item=>item.id===id))));
+assert.ok(official.every(row => new URL(row.url).protocol === 'https:'));
+assert.equal((await req('/simulasi/sim-b')).headers.get('location'),base + '/informasi/pedoman-cuti-2026');
+assert.equal((await req('/telusur-claim')).status,200);
+for (const route of ['/','/portal','/masuk','/masuk/lanjut','/kredit-foto']) assert.equal((await req(route)).status,200);
+assert.equal((await req('/missing-file.js')).status,404);
+assert.equal((await req('/api/cms')).status,403);
+assert.equal((await catalog('owner')).role,'owner');
+assert.deepEqual((await catalog()).identity,{signedIn:false,name:''});
+assert.deepEqual((await catalog('student')).identity,{signedIn:true,name:''});
+assert.equal((await catalog('student')).role,null);
+assert.equal((await req('/api/cms',{action:'setup'},'visitor')).status,403);
+const setRole = (email,role,actor='owner',origin=base) => req('/api/cms/roles',{action:'grant',email,role},actor,origin);
+assert.equal((await req('/api/cms/roles')).status,403);
+assert.equal((await setRole('editor@example.test','editor','student')).status,403);
+assert.equal((await setRole('editor@example.test','editor','owner','https://elsewhere.test')).status,403);
+assert.equal((await setRole('editor@example.test','owner')).status,400);
+assert.equal((await setRole('owner@example.test','editor')).status,400);
+assert.equal((await setRole(' EDITOR@example.test ','editor')).status,200);
+assert.equal((await setRole('reviewer@example.test','reviewer')).status,200);
+assert.equal((await catalog('editor')).role,'editor');
+assert.equal((await catalog('reviewer')).role,'reviewer');
+assert.equal((await (await req('/api/cms/roles',undefined,'owner')).json()).rows.length,2);
+assert.equal((await req('/api/cms/roles',undefined,'reviewer')).status,403);
+assert.equal(accessDestination('tamu','kelola',{signedIn:false},null),'/portal');
+assert.equal(guestPath('kelola'),'/masuk/lanjut?peran=tamu&tujuan=portal');
+assert.equal(accessDestination('mahasiswa',null,{signedIn:true},null),'/portal');
+assert.equal(accessDestination('editor',null,{signedIn:true},'editor'),'/kelola');
+assert.equal(accessDestination('peninjau',null,{signedIn:true},'editor'),'');
+assert.equal(accessDestination('administrator',null,{signedIn:true},'reviewer'),'');
+assert.equal(accessDestination('peninjau',null,{signedIn:true},'reviewer'),'/kelola');
+assert.equal(accessDestination('administrator',null,{signedIn:true},'owner'),'/kelola');
+assert.equal(new URL(signInPath('editor'),base).searchParams.get('return_to'),'/masuk/lanjut?peran=editor');
+const data = {title:'Dokumen uji',publisher:'Kampus',scope:'Fakultas Informatika',url:'https://example.test/info',category:'Panduan',rights:'Tautan',description:'Informasi uji.',checked:'2026-11-30'};
+assert.equal((await req('/api/cms',{action:'save',data:{...data,url:'javascript:alert(1)'}},'editor')).status,400);
+const saved = await req('/api/cms',{action:'save',data},'editor');
+assert.equal(saved.status,200);
+const {id} = await saved.json();
+const change = (action,user,revision=1,extra={}) => req('/api/cms',{action,id,revision,...extra},user);
+assert.equal((await catalog()).items.length,official.length);
+assert.equal((await catalog()).origin,'database');
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM knowledge_sources').get().count,official.length);
+assert.equal((await change('publish','editor')).status,403);
+assert.equal((await change('publish','reviewer')).status,409);
+assert.equal((await change('submit','editor')).status,200);
+assert.equal((await change('return','reviewer')).status,200);
+assert.equal((await change('submit','editor')).status,200);
+assert.equal((await change('publish','reviewer')).status,200);
+assert.equal((await catalog()).items.find(row=>row.id===id).title,'Dokumen uji');
+assert.equal((await change('revise','editor')).status,200);
+assert.equal((await change('save','editor',2,{data:{...data,title:'Dokumen revisi'}})).status,200);
+assert.equal((await change('submit','editor',2)).status,200);
+assert.equal((await change('publish','reviewer',2)).status,200);
+assert.equal((await catalog()).items.find(row=>row.id===id).title,'Dokumen revisi');
+assert.equal(db.prepare("SELECT state FROM editorial_versions WHERE revision=1").get().state,'archived');
+assert.equal((await req('/api/analyze',{query:'cuti',consent:true})).status,503);
+
+assert.equal((await req('/api/cms',{action:'import',id:'pedoman-cuti-2026'},'reviewer')).status,403);
+assert.equal((await req('/api/cms',{action:'import',id:'pedoman-cuti-2026'},'editor')).status,200);
+assert.equal((await req('/api/cms',{action:'import',id:'pedoman-cuti-2026'},'editor')).status,409);
+assert.equal((await req('/api/cms',{action:'submit',id:'pedoman-cuti-2026',revision:1},'editor')).status,200);
+assert.equal((await req('/api/cms',{action:'publish',id:'pedoman-cuti-2026',revision:1},'reviewer')).status,200);
+const merged = mergeCatalogue(official,(await catalog()).items);
+assert.equal(merged.filter(item => item.id === 'pedoman-cuti-2026').length,1);
+assert.ok(merged.find(item => item.id === 'pedoman-cuti-2026').evidence.length > 0);
+assert.equal((await req('/api/cms/roles',{action:'remove',email:'editor@example.test'},'owner')).status,200);
+assert.equal((await catalog('editor')).role,null);
+assert.equal((await req('/api/cms',undefined,'editor')).status,403);
+
+const ai = {...env,AI_ENABLED:'true',AI_API_KEY:'test',AI_MODEL:'test',AI_API_URL:'https://model.invalid/chat/completions'};
+const realFetch = globalThis.fetch;
+const payload = {query:'Apakah boleh cuti semester pertama?',scope:'Fakultas Informatika',period:'2026/2027',sourceIds:['cuti-akademik'],consent:true};
+const run = (input, user = 'analyst') => req('/api/analyze',input,user,base,ai);
+assert.equal((await run(payload,'')).status,401);
+assert.equal((await run({...payload,consent:false})).status,400);
+assert.equal((await run({...payload,query:'NIM: 123456789'})).status,400);
+let calls = 0;
+try {
+  globalThis.fetch = async (url,options) => {
+    calls++;
+    assert.equal(url,ai.AI_API_URL);
+    assert.equal(options.redirect,'manual');
+    const body = JSON.parse(options.body);
+    const received = JSON.parse(body.messages[1].content);
+    assert.deepEqual(Object.keys(received),['query','scope','study','period','evidence']);
+    assert.ok(received.evidence.some(row=>row.origin==='database'));
+    const ref = received.evidence.find(row => row.id === 'cuti-jenjang');
+    assert.ok(ref);
+    return Response.json({choices:[{message:{content:JSON.stringify({status:'answered',summary:{text:'Lihat ketentuan cuti.',evidence_ids:[ref.id]},
+      claims:[{statement:'Rujukan Pedoman 2026.',evidence_ids:[calls === 1 ? 'bukti-asing' : ref.id]}],
+      requirements:[{text:'Selesaikan perkuliahan tingkat awal.',evidence_ids:[ref.id]}],
+      missing_information:['Cek periode berlaku.'],confirmation_question:'Apa dokumen yang perlu disiapkan?'})}}]});
+  };
+  const unsupported = await run({...payload,query:'Berapa harga bitcoin hari ini?'});
+  assert.equal((await unsupported.json()).result.origin,'catalogue');
+  assert.equal(calls,0);
+  const malformed = await (await run(payload)).json();
+  assert.ok(malformed.result.retrieval.warning.includes('belum dapat dicocokkan'));
+  assert.ok(malformed.result.evidence.every(row=>row.id!=='bukti-asing' && row.origin==='database'));
+  const analysis = await run({...payload,draft:'Draf pribadi',reason:'Alasan pribadi'});
+  assert.equal(analysis.status,200);
+  const result = (await analysis.json()).result;
+  assert.equal(result.evidence[0].id,'cuti-jenjang');
+  assert.equal(result.schemaVersion,'2.1');
+  assert.equal(result.retrieval.database.origin,'database');
+  assert.equal(result.requirements[0].evidenceIds[0],'cuti-jenjang');
+  assert.equal(result.kt3.question,'Apa dokumen yang perlu disiapkan?');
+  assert.ok(result.kt3.recipientIds.every(id=>['laa','dosen-wali','baa','ditmawa','desk','bpa','library','puti','finance'].includes(id)));
+  assert.ok(result.evidence[0].location.includes('Pasal 56'));
+  for (let i=0;i<10;i++) assert.equal((await run(payload)).status,200);
+  assert.equal((await run(payload)).status,429);
+  assert.equal(calls,12);
+  assert.equal(db.prepare('SELECT attempts FROM ai_usage').get().attempts,12);
+  const guestEnv = {...ai,AI_GUEST_ENABLED:'true',AI_QUOTA_SECRET:'local-test-only'};
+  const guestCatalogue = await req('/api/catalogue',undefined,'',base,guestEnv);
+  assert.equal((await guestCatalogue.json()).ai,true);
+  assert.equal((await req('/api/analyze',payload,'','https://elsewhere.test',guestEnv)).status,403);
+  for (let i=0;i<5;i++) assert.equal((await req('/api/analyze',payload,'',base,guestEnv)).status,200);
+  assert.equal((await req('/api/analyze',payload,'',base,guestEnv)).status,429);
+  assert.equal(db.prepare("SELECT attempts FROM ai_usage WHERE actor LIKE 'guest-%'").get().attempts,5);
+} finally {globalThis.fetch = realFetch;}
+const publicHost = 'https://baa.telkomuniversity.ac.id';
+const realPost = publicHost + '/petunjuk-teknis-registrasi';
+assert.equal(safeWebUrl('https://baa.telkomuniversity.ac.id.evil.test/'),null);
+assert.equal(safeWebUrl('https://baa.telkomuniversity.ac.id:444/wp-json/'),null);
+assert.equal(safeWebUrl('http://baa.telkomuniversity.ac.id/'),null);
+assert.equal(readableQuote('<title>Access Denied</title><p>Bukti utama tentang registrasi dan rencana studi yang sedang dicari.</p>',['registrasi']),'');
+const content = '<p>Registrasi mata kuliah untuk mahasiswa yang mendekati batas masa studi memerlukan pemeriksaan daftar mata kuliah dan persetujuan dosen wali sesuai panduan unit akademik.</p>';
+assert.ok(readableQuote(content,['registrasi']).split(' ').length <= 22);
+try {
+  const observed = [];
+  globalThis.fetch = async url => {
+    const request = new URL(url);
+    observed.push(request);
+    assert.ok(['baa.telkomuniversity.ac.id','servicedesk.telkomuniversity.ac.id'].includes(request.hostname));
+    if (request.pathname.endsWith('/search')) return Response.json(request.hostname.startsWith('baa.') ? [{
+      url:realPost,title:'Petunjuk teknis registrasi mata kuliah',_links:{self:[{href:publicHost + '/wp-json/wp/v2/pages/123'}]}
+    },{title:'Hasil palsu',url:'https://evil.test/panduan'}] : []);
+    if (request.pathname.endsWith('/pages/123')) return Response.json({link:realPost,date:'2026-02-11T12:00:00',content:{rendered:content}});
+    return new Response('Access denied',{status:403});
+  };
+  const result = await searchOfficialInternet('Apa petunjuk registrasi mata kuliah mahasiswa? Nama pribadi tidak dipakai',[]);
+  assert.ok(observed.filter(row=>row.pathname.endsWith('/search')).every(row=>row.searchParams.get('search') === 'registrasi'));
+  assert.equal(result.state,'ok');
+  assert.equal(result.items[0].published,'2026-02-11');
+  assert.equal(result.items[0].effective,'');
+  assert.equal(result.items[0].origin,'internet');
+  assert.equal(result.items[0].alreadyCurated,false);
+  assert.ok(result.items[0].evidence.length,1);
+  const proof = result.items[0].evidence[0];
+  const webOnly = validateClaim({status:'answered',summary:{text:'Lihat petunjuk registrasi.',evidence_ids:[proof.id]},
+    claims:[{statement:'Panduan menyebut registrasi.',evidence_ids:[proof.id]}],requirements:[],missing_information:[]},
+    [{...proof,origin:'internet'}]);
+  assert.equal(webOnly.status,'conditional');
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM knowledge_sources WHERE source_id LIKE 'internet-%'").get().count,0);
+} finally {globalThis.fetch = realFetch;}
+console.log('Lulus: basis data, akses CMS, publikasi versi, privasi, kuota, situs resmi, dan kontrak KT1–KT3.');
+
+const returns = law.find(item=>item.id==='hukum-pmse');
+const legalRequest = {...payload,query:cases[0][0],scope:'Indonesia',period:'',sourceIds:['cuti-akademik'],domain:'law',internet:true};
+try {
+  const fetched = [];
+  globalThis.fetch = async (url,options) => {
+    fetched.push(url);
+    if (url===ai.AI_API_URL) {
+      const parsed = JSON.parse(JSON.parse(options.body).messages[1].content);
+      const chosen = parsed.evidence[0];
+      assert.equal(chosen.id,'hukum-pmse-retur');
+      assert.ok(parsed.evidence.every(row=>row.origin==='database' && row.scope==='Indonesia'));
+      return Response.json({choices:[{message:{content:JSON.stringify({status:'conditional',
+        summary:{text:'Periksa kondisi retur.',evidence_ids:[chosen.id]},
+        claims:[{statement:'Periksa ketentuan penukaran dalam Pasal 69.',evidence_ids:[chosen.id]}],
+        requirements:[],missing_information:['Periksa tanggal penerimaan.'],confirmation_question:'Apakah barang masih dalam tenggat penukaran?'
+      })}}]});
+    }
+    assert.ok(['peraturan.bpk.go.id','www.peraturan.go.id'].includes(new URL(url).hostname));
+    if (url===returns.url) return new Response('<title>PP No. 80 Tahun 2019 Perdagangan Melalui Sistem Elektronik</title>',{headers:{'Content-Type':'text/html'}});
+    return new Response('<h1>Publikasi yang berbeda</h1>',{headers:{'Content-Type':'text/html'}});
+  };
+  const result = (await (await run(legalRequest,'legal-analyst')).json()).result;
+  assert.equal(result.origin,'bozrouter');
+  assert.equal(result.retrieval.internet.state,'ok');
+  assert.ok(result.retrieval.internet.items.some(item=>item.knownSourceId===returns.id && item.state==='ok'));
+  assert.ok(result.retrieval.internet.items.every(item=>!item.evidence.length));
+  assert.ok(result.kt2.sourceIds.includes('hukum-konsumen'));
+  assert.ok(!result.kt2.sourceIds.includes('cuti-akademik'));
+  assert.ok(result.kt3.recipientIds.includes('konsumen'));
+  assert.ok(!fetched.some(url=>url.includes('marketplace')));
+  globalThis.fetch = async () => Response.json({error:'temporarily unavailable'},{status:503});
+  const recovered = (await (await run({...legalRequest,internet:false},'legal-analyst')).json()).result;
+  assert.equal(recovered.origin,'retrieval');
+  assert.deepEqual(recovered.summary.evidenceIds,['hukum-pmse-retur']);
+  assert.equal(recovered.summary.text,returns.evidence[0].text);
+  assert.equal(recovered.claims.length,0);
+  assert.ok(recovered.kt3.question.includes('Pasal 69'));
+} finally {globalThis.fetch = realFetch;}
+console.log('Lulus: cakupan hukum nasional, bukti pasal, pemeriksaan JDIH, dan alur KT1–KT3.');
+
+const googleEnv = {...env,CMS_OWNER_EMAIL:'owner@gmail.com',
+  GOOGLE_CLIENT_ID:'studentlaw-test.apps.googleusercontent.com',GOOGLE_CLIENT_SECRET:'fixture-client-secret',
+  GOOGLE_SESSION_SECRET:'fixture-session-secret-32-characters',GOOGLE_REDIRECT_URI:base + '/auth/google/callback'};
+const requestGoogle = (path, cookie = '', body = undefined, origin = base) => handler.fetch(new Request(base + path,{
+  method:body===undefined?'GET':'POST',
+  headers:{cookie,origin,...(body===undefined ? {} : {'Content-Type':'application/json'})},
+  body:body===undefined?undefined:JSON.stringify(body)
+}),googleEnv);
+const googleCatalog = async cookie => (await requestGoogle('/api/catalogue',cookie)).json();
+
+assert.equal((await (await req('/api/catalogue')).json()).authProvider,'chatgpt');
+assert.equal((await req('/auth/google?peran=editor')).headers.get('location'),'/masuk?peran=editor&status=google-belum-aktif');
+assert.equal((await googleCatalog('')).authProvider,'google');
+assert.equal((await req('/api/cms',undefined,'owner',base,googleEnv)).status,403);
+assert.equal(accessDestination('editor',null,{signedIn:true},'owner'),'');
+assert.equal(signInPath('peninjau','google'),'/auth/google?peran=peninjau');
+
+const fixtureKeys = await crypto.subtle.generateKey(
+  {name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},
+  true,['sign','verify']
+);
+const fixtureKid = 'studentlaw-google-fixture';
+const fixtureJwk = {...await crypto.subtle.exportKey('jwk',fixtureKeys.publicKey),kid:fixtureKid,use:'sig',alg:'RS256'};
+const fixtureEncoding = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+async function mockGoogleSignIn(email,role,sub,changes = {},differentState = false) {
+  const begin = await requestGoogle('/auth/google?peran=' + role);
+  assert.equal(begin.status,303);
+  const redirect = new URL(begin.headers.get('location'));
+  assert.equal(redirect.origin,'https://accounts.google.com');
+  assert.equal(redirect.searchParams.get('code_challenge_method'),'S256');
+  const flow = begin.headers.getSetCookie()[0];
+  assert.match(flow,/Secure; HttpOnly; SameSite=Lax/);
+  const nonce = redirect.searchParams.get('nonce');
+  const state = redirect.searchParams.get('state');
+  const head = fixtureEncoding({alg:'RS256',kid:fixtureKid});
+  const now = Math.floor(Date.now()/1000);
+  const body = fixtureEncoding({iss:'https://accounts.google.com',aud:googleEnv.GOOGLE_CLIENT_ID,sub,email,nonce,
+    exp:now+3600,iat:now,email_verified:true,name:'Akun uji StudentLaw',...changes});
+  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',fixtureKeys.privateKey,Buffer.from(head+'.'+body));
+  const idToken = head+'.'+body+'.'+Buffer.from(signature).toString('base64url');
+  let sawTokenExchange = false;
+  try {
+    globalThis.fetch = async (url,options) => {
+      if (url==='https://www.googleapis.com/oauth2/v3/certs') return Response.json({keys:[fixtureJwk]});
+      assert.equal(url,'https://oauth2.googleapis.com/token');
+      assert.equal(options.body.get('redirect_uri'),googleEnv.GOOGLE_REDIRECT_URI);
+      assert.equal(options.body.get('client_id'),googleEnv.GOOGLE_CLIENT_ID);
+      const challenge = Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(options.body.get('code_verifier')))).toString('base64url');
+      assert.equal(challenge,redirect.searchParams.get('code_challenge'));
+      sawTokenExchange = true;
+      return Response.json({id_token:idToken});
+    };
+    const final = await requestGoogle('/auth/google/callback?code=test-code&state=' + (differentState?'mismatch':state),flow.split(';')[0]);
+    assert.equal(sawTokenExchange,!differentState);
+    const session = final.headers.getSetCookie().find(line=>line.startsWith('__Host-studentlaw-google='));
+    return {destination:final.headers.get('location'),session:session?.split(';')[0] ?? ''};
+  } finally { globalThis.fetch = realFetch; }
+}
+
+const invalidGoogleState = await mockGoogleSignIn('owner@gmail.com','administrator','id-admin',{},true);
+assert.equal(invalidGoogleState.session,'');
+const invalidGoogleAudience = await mockGoogleSignIn('owner@gmail.com','administrator','id-admin',{aud:'different-client'});
+assert.equal(invalidGoogleAudience.session,'');
+const invalidGoogleNonce = await mockGoogleSignIn('owner@gmail.com','administrator','id-admin',{nonce:'different-nonce'});
+assert.equal(invalidGoogleNonce.session,'');
+
+const adminGoogle = await mockGoogleSignIn('owner@gmail.com','administrator','id-admin');
+assert.equal(adminGoogle.destination,'/masuk/lanjut?peran=administrator');
+assert.equal((await googleCatalog(adminGoogle.session)).role,'owner');
+const studentGoogle = await mockGoogleSignIn('student@gmail.com','editor','id-student');
+assert.equal((await googleCatalog(studentGoogle.session)).role,null);
+assert.equal((await requestGoogle('/api/cms',studentGoogle.session)).status,403);
+assert.equal((await requestGoogle('/api/cms/roles',studentGoogle.session,{action:'grant',email:'student@gmail.com',role:'editor'})).status,403);
+
+const roleGrant = (email,role) => requestGoogle('/api/cms/roles',adminGoogle.session,{action:'grant',email,role});
+assert.equal((await roleGrant('student@gmail.com','editor')).status,200);
+assert.equal((await googleCatalog(studentGoogle.session)).role,'editor');
+assert.equal((await requestGoogle('/api/cms',studentGoogle.session)).status,200);
+assert.equal((await requestGoogle('/api/cms/roles',studentGoogle.session)).status,403);
+assert.equal((await roleGrant('reviewer@university.example','reviewer')).status,200);
+const workspaceGoogle = await mockGoogleSignIn('reviewer@university.example','peninjau','id-workspace',{hd:'university.example'});
+assert.equal((await googleCatalog(workspaceGoogle.session)).role,'reviewer');
+const externalGoogle = await mockGoogleSignIn('reviewer@university.example','peninjau','id-external');
+assert.equal((await googleCatalog(externalGoogle.session)).identity.signedIn,true);
+assert.equal((await googleCatalog(externalGoogle.session)).role,null);
+
+const damagedSession = adminGoogle.session.replace(/\.(.)/,(_match,first)=>'.'+(first==='A'?'B':'A'));
+assert.equal((await requestGoogle('/api/cms',damagedSession)).status,403);
+assert.equal((await requestGoogle('/api/cms/roles',adminGoogle.session,{action:'remove',email:'student@gmail.com'})).status,200);
+assert.equal((await requestGoogle('/api/cms',studentGoogle.session)).status,403);
+assert.equal((await requestGoogle('/auth/google/keluar',adminGoogle.session)).status,405);
+assert.equal((await requestGoogle('/auth/google/keluar',adminGoogle.session,{},'https://outside.example')).status,403);
+const signedOut = await requestGoogle('/auth/google/keluar',adminGoogle.session,{});
+assert.equal(signedOut.status,303);
+assert.ok(signedOut.headers.getSetCookie().every(cookie=>cookie.includes('Max-Age=0')));
+console.log('Lulus: OAuth Google, pemeriksaan token dan sesi, persetujuan peran, pencabutan akses, dan jalur tamu.');

@@ -1,0 +1,1336 @@
+import {roles, roleLabels, chooseRole, guestPath, signOutPath, accessDestination, creditsPage, landing, signInScreen, waitScene} from './entrance.js?v=9';
+import {categories, official, services, findSources, selectEvidence, sourceEvidence, mergeCatalogue} from './catalogue.js?v=10';
+import {suggestedChecks, topics} from './sources.js?v=4';
+import {claimDomain, sourcesForDomain, legalSources} from './law.js';
+
+const destinations = [
+  ['/portal','Beranda','Beranda','home'],
+  ['/informasi','Informasi','Informasi','file'],
+  ['/peraturan','Peraturan','Peraturan','book'],
+  ['/telusur-claim','Telusur Claim','Telusur','spark'],
+  ['/layanan','Layanan','Layanan','building']
+];
+const scopeLabels = {auto:'Otomatis',campus:'Kampus',law:'Hukum Indonesia'};
+const exampleChecks = [...suggestedChecks,
+  {label:'Retur belanja online',query:'Apakah konsumen boleh menukar barang rusak dari marketplace?',source:'hukum-pmse',compare:'hukum-konsumen',domain:'law'},
+  {label:'Masa percobaan PKWT',query:'Apakah kontrak kerja PKWT boleh mensyaratkan masa percobaan?',source:'hukum-kerja-2026',domain:'law'},
+  {label:'Kebocoran data pribadi',query:'Kapan pengendali wajib memberitahukan kebocoran data pribadi?',source:'uu-pdp',domain:'law'},
+  {label:'Syarat sah perjanjian',query:'Apa saja syarat sah perjanjian menurut KUH Perdata?',source:'hukum-kontrak',domain:'law'}
+];
+
+const shapes = {
+  home:'<path d="m3 10 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+  spark: '<path d="M12 2.5 14.5 9.5 21.5 12 14.5 14.5 12 21.5 9.5 14.5 2.5 12 9.5 9.5 12 2.5ZM19 3v4m-2-2h4"/>',
+  book:'<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/>',
+  file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
+  megaphone:'<path d="M3 9v6h4l3 4h3l-2-4 8 3V6l-8 3H3Zm8 0v6m10-5v4"/>',
+  building:'<path d="M4 21h16M6 21V4h12v17M9 8h1m4 0h1m-6 4h1m4 0h1m-6 4h1m4 0h1"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 3h2"/>',
+  graduation:'<path d="m2 10 10-5 10 5-10 5-10-5Zm4 2v5c4 3 8 3 12 0v-5m4-2v7"/>',
+  heart:'<path d="M20 5c-2-2-6-1-8 2-2-3-6-4-8-2-3 3-2 6 1 9l7 6 7-6c3-3 4-6 1-9Z"/>',
+  headphones:'<path d="M4 14v-3a8 8 0 0 1 16 0v3m-16 0h3v5H4zm13 0h3v5h-3z"/>',
+  external:'<path d="M13 4h7v7m0-7-9 9m7 0v7H4V6h7"/>',
+  right:'<path d="m9 6 6 6-6 6"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  shield:'<path d="m12 3 8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6zm-3 9 2 2 4-4"/>',
+  note:'<path d="M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h4"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 10v6m0-9v.1"/>',
+  bookmark:'<path d="M6 3h12v18l-6-4-6 4z"/>',
+  sliders:'<path d="M4 7h16M4 17h16M8 4v6m8 4v6"/>',
+  people:'<circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 4v3"/>'
+};
+const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name] ?? shapes.file}</svg>`;
+const esc = (value = '') => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dateLabel = (value) => value ? new Intl.DateTimeFormat('id-ID', {dateStyle:'long',timeZone:'UTC'}).format(new Date(value)) : 'Belum tercatat';
+const present = value => esc(value || 'Belum tercatat');
+const app = document.querySelector('#main');
+const header = document.querySelector('#header');
+const footer = document.querySelector('#footer');
+const notice = document.querySelector('#notice');
+const mobileNavigation = document.querySelector('#mobile-navigation');
+mobileNavigation.innerHTML = '<span class="mobile-lens" aria-hidden="true"></span>' +
+  destinations.map(([href,label,short,symbol])=>`<a class="glass-tab" href="${href}" aria-label="${label}"><span class="glass-tab-content">${icon(symbol)}<span>${short}</span></span></a>`).join('');
+const mobileLinks = [...mobileNavigation.querySelectorAll('a')];
+const sessionPath = '/telusur-claim';
+const tabs = {evidence:'Dasar informasi', compare:'Banding konteks', confirm:'Bantuan konfirmasi'};
+const searchHref = q => `/cari?q=${encodeURIComponent(q)}`;
+const detailHref = item => `/informasi/${item.id}`;
+const brand = (href='/portal') => `<a href="${href}" class="brand" aria-label="StudentLaw, ${href==='/'?'halaman awal':'beranda'}"><img src="/assets/icon.svg" alt="" width="39" height="39"><span>StudentLaw</span></a>`;
+const iBlock = (name, tone = '') => `<span class="icon-block ${tone}">${icon(name)}</span>`;
+const badge = (name, tone = '') => `<span class="status ${tone}">${esc(name)}</span>`;
+const external = (url, label = 'Buka sumber asli', style = 'btn-secondary') => `<a class="btn ${style}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(label)}</a>`;
+const empty = (title, copy, actions = '', name = 'search') => `<div class="surface blank">${iBlock(name)}<h2>${esc(title)}</h2><p>${esc(copy)}</p>${actions}</div>`;
+const listItem = (item,showVersion = false) => `<a class="list-item" href="${detailHref(item)}">${iBlock(item.icon)}<div class="item-copy">
+  <span class="card-category">${esc(showVersion && item.domain==='law' ? [item.version,item.topic].filter(Boolean).join(' · ') || item.category : item.category)}${item.historical ? ' · Arsip' : ''}</span>
+  <h2>${esc(item.title)}</h2><p>${esc(item.description)}</p></div></a>`;
+const note = (text, type = '') => `<div class="callout ${type} small">${esc(text)}</div>`;
+const data = {items:official, ai:false, internet:false, origin:'bundle', aiProvider:'BozRouter', authProvider:'', role:null, identity:{signedIn:false,name:''}, connected:false};
+const providerLabel = () => data.authProvider==='google' ? 'Google' : 'ChatGPT';
+const marked = new Set();
+let aiController;
+let homeCategory = 'Semua';
+let cms = {rows:null, edit:null, error:'', pending:false};
+let roleAssignments = {rows:null,error:'',pending:false};
+let catalogueReady;
+let headerContent = '';
+let footerContent = '';
+const entryFlow = {request:'',error:''};
+let renderedPath = '';
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let toastTimer;
+let runId = 0;
+let session = createSession();
+
+function createSession() {
+  return {
+    query:'', domain:'auto', scope:'', study:'', period:'', sourceIds:[], primary:'', selected:'', reason:'', recipient:'',
+    draft:'', reviewed:false, started:false, active:'evidence', aiResult:null,
+    aiLoading:false, aiError:'', confirmMessage:'', contextDirty:false, consent:false, formError:'',
+    internet:true, webSources:[], inspected:false, draftFields:null, received:{answer:'',source:'',date:''}
+  };
+}
+
+function toast(message) {
+  notice.textContent = message;
+  notice.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => notice.classList.remove('on'), 3200);
+}
+
+function scrollTarget(target,block = 'nearest') {
+  target?.scrollIntoView({block,behavior:reduceMotion.matches ? 'instant' : 'smooth'});
+}
+
+function focusRoute(focus = true) {
+  const target = document.getElementById(location.hash.slice(1));
+  if (target) scrollTarget(target,'start');
+  else window.scrollTo({top:0,behavior:'instant'});
+  if (focus) app.focus({preventScroll:true});
+}
+
+function nav(to,replace = false,focus = true) {
+  const current = location.pathname + location.search + location.hash;
+  if (to !== current) history[replace ? 'replaceState' : 'pushState'](null,'',to);
+  if (route().path !== '/masuk/lanjut') Object.assign(entryFlow,{request:'',error:''});
+  render();
+  if (focus && to!==current) focusRoute();
+}
+
+function activeDestination(path) {
+  const candidate = path === '/cari' || path.startsWith('/informasi/') ? '/informasi' : path;
+  return destinations.findIndex(([href])=>href===candidate);
+}
+
+function updateMobileNavigation(path,onEntrance) {
+  mobileNavigation.hidden = onEntrance;
+  document.body.classList.toggle('has-mobile-tabs',!onEntrance);
+  const active = activeDestination(path);
+  mobileNavigation.dataset.active = active < 0 ? 'none' : String(active);
+  mobileLinks.forEach((link,index)=>{
+    if (index===active) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+}
+
+function movePanel(panel,entering = false) {
+  if (!panel || reduceMotion.matches || !panel.animate) return;
+  panel.animate([
+    {opacity:entering ? .82 : .73,transform:`translateY(${entering ? 5 : 3}px)`},
+    {opacity:1,transform:'translateY(0)'}
+  ],{duration:entering ? 210 : 170,easing:'cubic-bezier(.2,.78,.22,1)'});
+}
+
+async function enterPortal() {
+  const {path,params} = route();
+  if (path!=='/masuk/lanjut') return;
+  const signature = params.toString();
+  if (entryFlow.request === signature && signature) return;
+  const role = params.get('peran');
+  if (role!=='tamu' && !Object.hasOwn(roles,role)) { nav('/masuk',true); return; }
+  entryFlow.request = signature;
+  entryFlow.error = '';
+  const minimum = reduceMotion.matches ? 0 : 820;
+  await Promise.all([catalogueReady,new Promise(resolve=>setTimeout(resolve,minimum))]);
+  const current = route();
+  if (current.path!=='/masuk/lanjut' || current.params.toString()!==signature) return;
+  const destination = accessDestination(role,params.get('tujuan'),data.identity,data.role);
+  if (destination) { nav(destination,true); return; }
+  entryFlow.error = data.connected
+    ? data.identity.signedIn ? 'Akun ini belum memiliki peran ' + roles[role].label + '.' : 'Masuk dengan akun ' + providerLabel() + ' untuk melanjutkan.'
+    : 'Sambungan ke StudentLaw belum tersedia. Coba masuk kembali.';
+  render('entry-error');
+}
+
+function invalidate({draft = false, web = false} = {}) {
+  runId += 1;
+  aiController?.abort();
+  Object.assign(session, {reviewed:false, aiResult:null, aiLoading:false, aiError:'', confirmMessage:'', formError:''});
+  if (draft) { session.draft = ''; session.draftFields = null; }
+  if (web) { session.webSources = []; session.sourceIds = session.sourceIds.filter(id=>!id.startsWith('internet-')); }
+}
+
+function route() { return {path:location.pathname.replace(/\/$/, '') || '/', params:new URLSearchParams(location.search)}; }
+
+function render(focusId = '') {
+  const {path,params} = route();
+  const entering = renderedPath !== path;
+  renderedPath = path;
+  const waiting = path === '/masuk/lanjut' && !entryFlow.error;
+  const onEntrance = ['/','/masuk','/masuk/lanjut'].includes(path);
+  const entries = destinations.filter(([href])=>href!==sessionPath);
+  updateMobileNavigation(path,onEntrance);
+  const accountLabel = data.identity.signedIn ? (roleLabels[data.role] || 'Mahasiswa') : 'Masuk';
+  const accountHref = data.role ? '/kelola' : data.identity.signedIn ? '/masuk?peran=mahasiswa' : '/masuk';
+  header.hidden = waiting;
+  footer.hidden = waiting;
+  header.dataset.mode = onEntrance ? 'entry' : 'portal';
+  const nextHeader = onEntrance
+    ? `<div class="wrap entrance-header">${brand('/')}<nav class="actions" aria-label="Akses StudentLaw">${path==='/'?'<a href="#fitur" class="link entrance-feature-link">Fitur</a>':''}
+    ${path!=='/masuk'?`<a href="/masuk" class="btn btn-secondary">${data.identity.signedIn?'Akun':'Masuk'}</a>`:''}</nav></div>`
+    : `<div class="wrap header-inner">${brand()}<nav class="nav" id="nav" aria-label="Navigasi utama">
+    ${entries.map(([href,label]) => `<a href="${href}"${path===href || href==='/informasi'&&path==='/cari' || path.startsWith(href+'/')?' aria-current="page"':''}>${label}</a>`).join('')}
+    </nav><div class="header-actions"><a href="${sessionPath}" class="btn btn-primary desktop-claim"${path===sessionPath?' aria-current="page"':''}>${icon('spark')} Telusur Claim</a>
+    <a href="${accountHref}" class="btn btn-quiet portal-account">${accountLabel}</a></div></div>`;
+  const logout = data.authProvider==='google'
+    ? '<form method="post" action="/auth/google/keluar"><button type="submit" class="link auth-logout">Keluar</button></form>'
+    : `<a class="link" href="${signOutPath()}" target="_top">Keluar</a>`;
+  const nextFooter = `<div class="wrap footer-inner">${brand(onEntrance?'/':'/portal')}<p class="meta">Informasi kampus dan hukum Indonesia</p>
+    <nav class="actions" aria-label="Tautan tambahan"><a class="link" href="/privasi">Privasi</a><a class="link" href="/kredit-foto">Kredit foto</a>
+    <a class="link" href="/kelola">Kelola konten</a>${data.identity.signedIn?logout:''}</nav></div>`;
+  if (headerContent!==nextHeader) header.innerHTML = headerContent = nextHeader;
+  if (footerContent!==nextFooter) footer.innerHTML = footerContent = nextFooter;
+  document.body.classList.toggle('entry-loading',waiting);
+  let title = 'Portal Informasi Mahasiswa';
+  if (path === '/') app.innerHTML = landing(icon,iBlock,entering);
+  else if (path === '/portal') app.innerHTML = home();
+  else if (path === '/masuk') {
+    title = 'Pilih Peran Masuk';
+    app.innerHTML = signInScreen({role:chooseRole(params.get('peran')),identity:data.identity,currentRole:data.role,provider:data.authProvider,status:params.get('status'),icon,iBlock,esc,entering});
+  } else if (path === '/masuk/lanjut') {
+    title = 'Membuka StudentLaw';
+    if (waiting) {
+      app.innerHTML = waitScene(params.get('peran')==='tamu'?'Membuka portal mahasiswa…':'Memeriksa akses akun…');
+      queueMicrotask(enterPortal);
+    } else app.innerHTML = `<div class="wrap page"><section class="surface blank" id="entry-error" tabindex="-1">
+      ${iBlock('shield')}<h1>Periksa akses akun</h1><p>${esc(entryFlow.error)}</p>
+      <div class="actions centered"><a class="btn btn-primary" href="/masuk?peran=${chooseRole(params.get('peran'))}">Kembali ke pilihan peran</a>
+      <a class="btn btn-secondary" href="${guestPath()}">Lanjut tanpa login</a></div></section></div>`;
+  } else if (path === '/kredit-foto') {
+    title = 'Kredit Foto';
+    app.innerHTML = creditsPage();
+  }
+  else if (['/informasi','/peraturan','/cari'].includes(path)) {
+    title = path === '/peraturan' ? 'Pustaka Peraturan' : path === '/cari' ? 'Pencarian' : 'Informasi';
+    app.innerHTML = catalogue(path, params);
+  } else if (path === '/layanan') {
+    title = 'Direktori Layanan';
+    app.innerHTML = directory();
+  } else if (/^\/informasi\/[^/]+$/.test(path)) {
+    const item = data.items.find(entry => entry.id === path.split('/').at(-1));
+    title = item?.title ?? 'Informasi tidak ditemukan';
+    app.innerHTML = item ? article(item) : notFound();
+  } else if (path === sessionPath) {
+    title = 'Telusur Claim';
+    app.innerHTML = claim();
+  } else if (path === '/privasi') {
+    title = 'Privasi';
+    app.innerHTML = privacyPage();
+  } else if (path === '/kelola') {
+    title = 'Kelola Konten';
+    app.innerHTML = management();
+    if (data.role && cms.rows === null && !cms.pending) loadCms();
+    if (data.role==='owner' && roleAssignments.rows===null && !roleAssignments.pending) loadRoles();
+  } else {
+    title = 'Halaman tidak ditemukan';
+    app.innerHTML = notFound();
+  }
+  document.title = `${title} — StudentLaw`;
+  app.removeAttribute('aria-busy');
+  if (entering && !onEntrance && !location.hash) movePanel(app.querySelector('.page-head, .hero, .claim-banner'),true);
+  if (focusId) document.getElementById(focusId)?.focus({preventScroll:true});
+}
+
+function searchForm(query = '', placeholder = 'Cari informasi kampus…', label = 'Cari informasi kampus') {
+  return `<form class="search-box" data-form="search" role="search">${icon('search')}<input name="q" type="search" value="${esc(query)}" placeholder="${esc(placeholder)}" aria-label="${esc(label)}" maxlength="150" required><button class="btn btn-primary" type="submit">Cari</button></form>`;
+}
+
+function card(item) {
+  const media = item.image
+    ? `<img class="card-image" src="/assets/${esc(item.image)}.webp" alt="" width="320" height="130" loading="lazy">`
+    : `<div class="card-placeholder">${icon(item.icon)}</div>`;
+  return `<a class="article-card" href="${detailHref(item)}">${media}<div class="article-copy"><span class="card-category">${esc(item.category)}</span><h3>${esc(item.title)}</h3><p>${esc(item.description)}</p></div></a>`;
+}
+
+function homeEditorial() {
+  const featuredOrder = ['gemastik-2026','kalender-ganjil-2026','layanan-beasiswa'];
+  const items = homeCategory === 'Semua'
+    ? [...data.items.filter(item => item.cms), ...featuredOrder.map(id => data.items.find(item => item.id === id)).filter(Boolean)].slice(0,3)
+    : data.items.filter(item => item.category === homeCategory).slice(0,3);
+  return `<div class="filters" role="group" aria-label="Kategori informasi">${['Semua',...categories].map(category => `<button type="button" id="filter-${category.toLowerCase()}" class="pill" data-action="filter" data-category="${category}" aria-pressed="${homeCategory === category}">${category}</button>`).join('')}</div>
+    ${items.length ? `<div class="card-grid">${items.map(card).join('')}</div>` : empty('Belum ada informasi', 'Pilih kategori lain untuk menjelajahi portal.')}`;
+}
+
+function home() {
+  const quick = [
+    ['/informasi?kategori=Pengumuman','Pengumuman','Kabar dan agenda kampus','megaphone','gold'],
+    ['/peraturan','Pustaka peraturan','Aturan kampus dan hukum Indonesia','book','blue'],
+    ['/layanan','Direktori layanan','Temukan unit yang tepat','building','green'],
+    ['/informasi?kategori=Panduan','Panduan mahasiswa','Prosedur dan persyaratan','file','']
+  ];
+  const featured = data.items.find(item => item.featured) ?? official[0];
+  return `<div class="wrap home">
+    <section class="hero" aria-labelledby="home-title">
+      <div class="hero-copy"><p class="eyebrow"><span class="eyebrow-dot"></span> Portal informasi mahasiswa</p>
+        <h1 id="home-title">Satu tempat untuk<br><span>informasi kampus.</span></h1>
+        <p class="lede">Cari pengumuman, pedoman, dan layanan mahasiswa Telkom University. Lihat siapa penerbitnya dan buka publikasi aslinya.</p>
+        ${searchForm()}
+        <div class="suggested"><span>Sering dicari</span>${['Cuti akademik','Beasiswa','Kalender akademik'].map(text => `<a class="chip" href="${searchHref(text)}">${text}</a>`).join('')}</div>
+      </div>
+      <a class="hero-feature" href="${detailHref(featured)}"><img src="/assets/campus.webp" width="1104" height="754" alt="" fetchpriority="high">
+        <span class="feature-label">${icon('file')} Pedoman Akademik 2026</span>
+        <div class="feature-caption"><h2>${esc(featured.title)}</h2><p>Pasal 56 · ${esc(featured.publisher)}</p></div>
+      </a>
+    </section>
+    <nav class="quick-links" aria-label="Akses cepat">${quick.map(([href,title,caption,name,tone]) => `<a class="quick" href="${href}">${iBlock(name,tone)}<span><strong>${title}</strong><small>${caption}</small></span></a>`).join('')}</nav>
+    <div class="editorial">
+      <section aria-labelledby="info-title"><div class="section-head"><h2 id="info-title">Informasi kampus</h2><a class="link" href="/informasi">Lihat semua</a></div><div id="home-editorial">${homeEditorial()}</div></section>
+      <aside class="claim-promo"><span class="promo-mark">${icon('spark')}</span><h2>Telusur Claim</h2><p>Ajukan pertanyaan, bandingkan rujukan, dan cek bagian sumber yang mendasari jawaban.</p>
+        <a class="btn btn-lime" href="/telusur-claim">Mulai telusur</a></aside>
+    </div>
+  </div>`;
+}
+
+
+function catalogue(path,params) {
+  const query = params.get('q')?.slice(0,150) ?? '';
+  const category = categories.includes(params.get('kategori')) ? params.get('kategori') : '';
+  const domain = ['campus','law'].includes(params.get('cakupan')) ? params.get('cakupan') : ['/peraturan','/cari'].includes(path) ? 'auto' : 'campus';
+  const topicOptions = [...new Set([...(domain==='law'?[]:topics),...(domain==='campus'?[]:legalSources.map(item=>item.topic))])];
+  const topic = topicOptions.includes(params.get('topik')) ? params.get('topik') : '';
+  const regulation = path === '/peraturan';
+  const search = path === '/cari';
+  const archived = params.get('arsip') === '1';
+  const items = sourcesForDomain(data.items,domain).filter(item => (!regulation || item.category === 'Peraturan') &&
+    (!category || item.category === category) && (!topic || item.topic === topic) &&
+    (archived || !item.historical));
+  const matches = findSources(items,query);
+  const perPage = 12;
+  const lastPage = Math.max(1,Math.ceil(matches.length / perPage));
+  const page = Math.min(lastPage,Math.max(1,Number.parseInt(params.get('halaman'),10) || 1));
+  const visibleItems = matches.slice((page - 1)*perPage,page*perPage);
+  const serviceMatches = search && query && !category && !topic ? findSources(sourcesForDomain(services,domain),query).slice(0,3) : [];
+  const href = (key,value) => {
+    const next = new URLSearchParams(params);
+    if (key!=='halaman') next.delete('halaman');
+    if (key==='cakupan') next.delete('topik');
+    if (value) next.set(key,value);
+    else next.delete(key);
+    return path + (next.size ? '?' + next : '');
+  };
+  const hasFilters = Boolean(query || topic || category || archived || ['campus','law'].includes(params.get('cakupan')));
+  const resultsHint = matches.length>1 ? 'Pilih dua rujukan untuk membandingkan' : '';
+  return `<div class="wrap page catalogue-page"><div class="page-head catalogue-heading">
+    <h1>${regulation ? 'Pustaka peraturan' : search ? 'Cari informasi' : 'Informasi kampus'}</h1>
+    <p class="lede">${regulation ? 'Telusuri aturan kampus dan hukum Indonesia. Buka naskah asli untuk memeriksa pasal dan tanggal berlaku.' : search ? 'Cari informasi resmi kampus dan rujukan hukum Indonesia.' : 'Telusuri publikasi resmi kampus menurut topik dan jenis informasi.'}</p>
+    ${searchForm(query,regulation ? 'UU 27/2022, judul, atau topik' : 'Cari informasi kampus atau hukum…',regulation?'Cari peraturan':'Cari informasi kampus atau hukum')}
+    </div>
+    <div class="catalogue-tools">
+    ${regulation ? '' : `<nav class="filters" aria-label="Jenis publikasi">${['',...categories].map(cat =>
+      `<a class="pill" href="${esc(href('kategori',cat))}"${cat === category ? ' aria-current="page"' : ''}>${cat || 'Semua jenis'}</a>`).join('')}</nav>`}
+    ${regulation || search ? `<nav class="filters" aria-label="Cakupan katalog">${Object.entries({...scopeLabels,auto:'Semua cakupan'}).map(([key,label])=>`<a class="pill" href="${esc(href('cakupan',key==='auto'?'':key))}"${domain===key?' aria-current="page"':''}>${label}</a>`).join('')}</nav>`:''}
+    <form class="catalogue-controls" data-form="catalogue-filters">
+      <label class="field"><span>Topik</span><select name="topik"><option value="">Semua topik</option>${topicOptions.map(row => `<option${row===topic?' selected':''}>${row}</option>`).join('')}</select></label>
+      <label class="checkline filter-archive"><input type="checkbox" name="arsip"${archived?' checked':''}><span>Sertakan arsip</span></label>
+      <button class="btn btn-secondary" type="submit">Terapkan</button>
+    </form></div>
+    <div class="results-head" id="hasil-katalog" tabindex="-1"><div><p class="meta">${matches.length} ${regulation ? 'dokumen' : 'informasi'}${query ? ' untuk “' + esc(query) + '”' : ''}</p>${hasFilters?`<a class="link catalogue-reset" href="${path==='/cari'?'/informasi':path}">Reset filter</a>`:''}</div>
+    ${resultsHint?`<span class="meta compare-inline">${resultsHint}</span>`:''}</div>
+    ${matches.length ? `<div class="list">${visibleItems.map(item => `<div class="catalogue-row${marked.has(item.id)?' is-marked':''}">${listItem(item,true)}${!item.historical ? `<button class="btn btn-secondary mark-source" type="button" data-action="mark" data-id="${esc(item.id)}" aria-pressed="${marked.has(item.id)}" aria-label="${marked.has(item.id)?'Lepas':'Pilih'} rujukan ${esc(item.title)}">${icon(marked.has(item.id)?'check':'bookmark')} ${marked.has(item.id)?'Dipilih':'Pilih'}</button>` : ''}</div>`).join('')}</div>` : serviceMatches.length ? '' : empty('Tidak ada hasil yang cocok','Coba kata yang lebih singkat atau ubah filter pencarian.',`<a class="btn btn-secondary" href="${regulation?'/peraturan':'/informasi'}">Reset pencarian</a>`)}
+    ${lastPage>1 ? `<nav class="catalogue-pagination" aria-label="Halaman hasil katalog"><span>${page>1?`<a class="btn btn-secondary" href="${esc(href('halaman',page-1))}#hasil-katalog">Sebelumnya</a>`:''}</span><span class="meta">Halaman ${page} dari ${lastPage}</span><span>${page<lastPage?`<a class="btn btn-secondary" href="${esc(href('halaman',page+1))}#hasil-katalog">Berikutnya</a>`:''}</span></nav>`:''}
+    ${serviceMatches.length ? `<section class="stack section-spaced"><h2>Layanan terkait</h2><div class="list">${serviceMatches.map(item => `<a class="list-item" href="/layanan#${item.id}">${iBlock(item.icon)}<div class="item-copy"><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p></div></a>`).join('')}</div></section>` : ''}
+    ${marked.size ? `<div class="selection-bar" role="region" aria-label="Rujukan terpilih"><span><strong>${marked.size} dari 2 dipilih</strong><small>Pilihan tersimpan saat berpindah kategori.</small></span><button type="button" data-action="clear-marks" class="btn btn-quiet">Bersihkan</button><button type="button" data-action="compare-marks" class="btn btn-primary"${marked.size === 2?'':' disabled'}>Bandingkan</button></div>` : ''}</div>`;
+}
+
+function directory() {
+  return `<div class="wrap page"><div class="page-head"><p class="eyebrow"><span class="eyebrow-dot"></span> Kanal resmi</p><h1>Direktori layanan</h1>
+    <p class="lede">Temukan unit yang menangani kebutuhanmu dan buka kanal resminya.</p></div><div class="service-grid">
+    ${services.map(service => `<article class="surface service-card stack" id="${service.id}">${iBlock(service.icon)}<div><h2>${esc(service.name)}</h2><p class="muted">${esc(service.description)}</p></div><p class="meta">${esc(service.scope)} · Diperiksa ${dateLabel(service.checked)}</p>${external(service.url,'Buka kanal layanan')}</article>`).join('')}</div></div>`;
+}
+
+
+function metadata(item) {
+  return `<dl class="detail-meta">${[
+    ['Cakupan',present(item.scope)],['Periode',present(item.period)],
+    ['Tanggal terbit',dateLabel(item.published)],['Mulai berlaku',dateLabel(item.effective)],
+    ['Versi',present(item.version)],['Tautan diperiksa',dateLabel(item.checked)]
+  ].map(([key,value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+}
+
+function quote(item, text = item.quote) {
+  return text ? `<figure class="quote"><blockquote>${esc(text)}</blockquote><figcaption>${present(item.location)} · ${present(item.version)}</figcaption></figure>` : '';
+}
+
+function proof(entry, item) {
+  const literal = entry.kind === 'Kutipan sumber';
+  return `<figure class="quote source-proof"><figcaption><strong>${esc(entry.kind)}</strong> · ${esc(entry.location)}</figcaption>
+    ${literal ? `<blockquote>${esc(entry.text)}</blockquote>` : `<p>${esc(entry.text)}</p>`}
+    ${entry.url || item?.url ? `<a class="link" href="${esc(entry.url || item.url)}" target="_blank" rel="noopener noreferrer">Buka publikasi sumber</a>` : ''}</figure>`;
+}
+
+function article(item) {
+  const related = findSources(sourcesForDomain(data.items,item.domain ?? 'campus').filter(other => other.id !== item.id && !other.historical),item.title).slice(0,3);
+  const isRegulation = item.category === 'Peraturan';
+  return `<div class="wrap page"><nav class="breadcrumb" aria-label="Lokasi saat ini"><a href="/portal">Beranda</a>${icon('right')}<a href="${isRegulation?'/peraturan':'/informasi'}">${isRegulation?'Peraturan':'Informasi'}</a>${icon('right')}<span>${esc(item.title)}</span></nav>
+    <div class="page-head article-head"><div class="badge-row">${badge(item.category)}${item.topic ? badge(item.topic,'gray') : ''}${item.historical ? badge('Dokumen historis','amber') : badge(item.sourceType || 'Sumber resmi','green')}</div>
+    <h1>${esc(item.title)}</h1><p class="lede">${esc(item.publisher)}</p></div>
+    <div class="info-grid"><article class="surface article-body stack">
+    ${item.image ? `<img class="detail-cover" src="/assets/${esc(item.image)}.webp" alt="" width="550" height="220">` : ''}
+    <div><h2>Ringkasan</h2><p>${esc(item.summary || item.description)}</p></div>
+    ${item.requirement ? `<div><h3>Persyaratan yang disebut</h3><p>${esc(item.requirement)}</p></div>` : ''}
+    <div class="actions">${external(item.url,'Buka sumber asli','btn-primary')}
+    ${item.guideUrl ? external(item.guideUrl,'Baca versi web') : ''}
+    ${item.historical ? '' : `<button class="btn btn-secondary" type="button" data-action="source" data-id="${esc(item.id)}">${icon('spark')} Telusuri klaim</button>`}</div>
+    ${sourceEvidence(item).length ? `<section class="stack"><h3>Bagian sumber yang relevan</h3>${sourceEvidence(item).map(entry => proof(entry,item)).join('')}</section>` : ''}
+    ${item.domain==='law' && !sourceEvidence(item).length ? note('Entri ini memuat metadata. Buka naskah asli untuk memeriksa pasal yang relevan.') : ''}
+    ${item.gap ? note(item.gap) : ''}
+    </article><aside class="surface stack"><h2>Metadata sumber</h2>${metadata(item)}<p class="meta">${present(item.rights)}</p></aside></div>
+    ${related.length ? `<section class="stack section-spaced"><h2>Informasi terkait</h2><div class="list">${related.map(listItem).join('')}</div></section>` : ''}</div>`;
+}
+
+function privacyPage() {
+  return `<div class="wrap page"><div class="page-head"><h1>Privasi StudentLaw</h1><p class="lede">Data yang dipakai saat menjelajahi portal dan menelusuri klaim.</p></div>
+    <div class="surface article-body stack"><section class="stack"><h2>Catatan Pemeriksaan</h2><p>Pertanyaan, pilihan sumber, dan draf di ruang pemeriksaan hidup di memori halaman. Kamu bisa menghapusnya kapan saja. Muat ulang halaman akan memulai sesi baru.</p></section>
+    <section class="stack"><h2>Analisis dengan AI</h2><p>Saat kamu memilih analisis dan memberi persetujuan, StudentLaw mengirim pertanyaan, konteks yang kamu isi, serta potongan publikasi yang relevan ke ${esc(data.aiProvider)}. Jika pemeriksaan situs resmi dipilih, StudentLaw mengirim kata kunci topik kampus atau membuka tautan metadata hukum dari katalog. Catatan pilihan dan draf tidak dikirim. StudentLaw tidak menyimpan riwayat pertanyaan di basis datanya.</p>
+    <p>Hapus nama lengkap, NIM, kontak, dan keterangan pribadi dari teks sebelum memakai AI. Kamu tetap dapat mencari dan membandingkan sumber di portal tanpa mengirim pertanyaan ke penyedia AI.</p></section>
+    <section class="stack"><h2>Akses situs</h2><p>Portal mahasiswa bisa dibuka tanpa akun. Masuk dengan akun ${providerLabel()} bersifat opsional bagi mahasiswa. Akses redaksi berlaku untuk akun yang perannya ditetapkan Administrator. StudentLaw memakai penghitung penggunaan sementara untuk membatasi analisis AI.</p></section>
+    <a class="btn btn-secondary" href="/telusur-claim">Kembali ke Telusur Claim</a></div></div>`;
+}
+
+function notFound() {
+  return `<div class="wrap page">${empty('Halaman tidak ditemukan','Buka beranda untuk melanjutkan penelusuran.','<a href="/portal" class="btn btn-primary">Kembali ke beranda</a>','info')}</div>`;
+}
+
+
+function sourcePool() { return [...data.items.filter(item=>!item.historical),...session.webSources.filter(item=>item.state==='ok' && !item.alreadyCurated)]; }
+function sources() { return session.sourceIds.map(id => sourcePool().find(item => item.id === id)).filter(Boolean); }
+function currentSource() { const all = sources(); return all.find(item => item.id === session.primary) ?? all[0]; }
+
+function startTopic(index) {
+  const topic = exampleChecks[index];
+  if (!topic) return;
+  invalidate();
+  const active = topic.compare ? 'compare' : 'evidence';
+  const sourceIds = [topic.source,topic.compare].filter(Boolean);
+  session = {...createSession(),query:topic.query,domain:topic.domain || 'auto',sourceIds,primary:topic.source,started:true,active,
+    scope:topic.source === 'pedoman-cuti-2026' ? 'Fakultas Informatika' : '',study:topic.source === 'pedoman-cuti-2026' ? 'S1 semester pertama' : ''};
+  nav(sessionPath);
+}
+
+function inspectSource(id) {
+  if (!sources().some(item=>item.id===id)) return;
+  session.primary = id;
+  session.inspected = true;
+  session.active = 'evidence';
+  render('source-evidence-title');
+  scrollTarget(document.querySelector('#source-evidence-title'));
+}
+
+function openSource(id) {
+  const item = sourcePool().find(item=>item.id===id);
+  if (!item) return;
+  const domain = item.domain || 'campus';
+  if (session.domain!=='auto' || !session.query.trim()) session.domain = domain;
+  const compatible = session.sourceIds.filter(sourceId=>sourcesForDomain(sourcePool(),session.domain).some(row=>row.id===sourceId));
+  const next = compatible.includes(id) ? compatible : [id,...compatible].slice(0,2);
+  if (session.primary !== id || !session.sourceIds.includes(id)) {
+    invalidate({draft:true});
+    if (session.selected && !next.includes(session.selected)) { session.selected = ''; session.reason = ''; }
+  }
+  Object.assign(session,{sourceIds:next,primary:id,started:true,active:'evidence',inspected:true});
+  nav(sessionPath);
+}
+
+function claim() {
+  const panel = {evidence, compare, confirm}[session.active];
+  const needsContext = session.scope || session.study || session.period;
+  const law = claimDomain(session.domain,session.query)==='law';
+  const suggested = exampleChecks.map((topic,index)=>({...topic,index})).filter(topic=>session.domain==='auto' || (topic.domain || 'campus')===session.domain);
+
+  return `<div class="wrap page claim-page">
+    <header class="claim-banner"><div class="heading-inline">${iBlock('spark')}<div><h1>Telusur Claim</h1><p>Periksa klaim kampus atau pertanyaan hukum Indonesia dengan rujukan yang bisa kamu buka.</p></div></div>
+      <div class="badge-row">${badge(data.ai?'Analisis AI opsional':'Sumber resmi',data.ai?'green':'gray')}</div></header>
+    <div class="claim-layout"><div>
+      <form class="surface stack claim-entry" data-form="claim" novalidate>
+        ${session.formError ? `<div class="callout amber small" id="claim-form-error" role="alert" tabindex="-1">${esc(session.formError)}</div>` : ''}
+        <fieldset class="claim-scopes"><legend>Cakupan pertanyaan</legend><div>${Object.entries(scopeLabels).map(([key,label])=>`<label class="scope-option"><input type="radio" name="domain" value="${key}" data-change="domain"${key===session.domain?' checked':''}><span>${label}</span></label>`).join('')}</div></fieldset>
+        <label class="field"><span>Pertanyaan atau klaim</span><textarea name="query" id="query" maxlength="600" aria-describedby="query-hint${session.formError?' claim-form-error':''}" ${session.formError?'aria-invalid="true"':''} placeholder="${law?'Contoh: Apakah barang rusak dari marketplace boleh ditukar?':'Contoh: Apakah mahasiswa semester pertama boleh mengajukan cuti?'}">${esc(session.query)}</textarea>
+        <small id="query-hint">Tulis tanpa nama, NIM, nomor kontak, atau keterangan pribadi.</small></label>
+        ${!session.started ? `<div class="suggested suggested-checks"><span>Contoh</span>${suggested.map(topic=>`<button type="button" class="chip" data-action="topic" data-index="${topic.index}">${esc(topic.label)}</button>`).join('')}</div>` : ''}
+        <details class="note-details claim-context"${needsContext?' open':''}><summary>${law?'Konteks kejadian':'Konteks pertanyaan'} <span class="meta">Opsional</span></summary>
+          <div class="form-row"><label class="field"><span>${law?'Wilayah atau yurisdiksi':'Fakultas atau cakupan'}</span><input name="scope" maxlength="100" placeholder="${law?'Contoh: Indonesia, Jawa Barat':'Contoh: Fakultas Informatika'}" value="${esc(session.scope)}"></label>
+          <label class="field"><span>${law?'Tanggal atau waktu kejadian':'Periode akademik atau waktu kejadian'}</span><input name="period" maxlength="40" placeholder="${law?'Contoh: November 2026':'Contoh: Ganjil 2026/2027'}" value="${esc(session.period)}"></label>
+          <label class="field"><span>${law?'Tahap atau konteks umum':'Jenjang, semester, atau tahap'}</span><input name="study" maxlength="70" placeholder="${law?'Contoh: Barang sudah diterima':'Contoh: S1 semester pertama'}" value="${esc(session.study)}"></label></div>
+        </details>
+        ${data.ai ? `<div class="consent-box"><label class="checkline"><input type="checkbox" id="ai-consent" name="consent" data-change="consent"${session.consent?' checked':''}><span>Izinkan pengiriman pertanyaan, konteks, dan rujukan ke ${esc(data.aiProvider)} untuk analisis AI.</span></label>
+          ${data.internet ? `<label class="checkline"><input type="checkbox" name="internet" data-change="internet"${session.internet?' checked':''}><span>Periksa juga situs resmi. StudentLaw memakai kata kunci topik atau tautan peraturan.</span></label>` : ''}<a class="link" href="/privasi">Rincian privasi</a></div>` : ''}
+        <div class="actions">
+          ${data.ai ? `<button class="btn btn-primary" type="submit" name="intent" value="ai"${session.aiLoading?' disabled':''}>${icon('spark')} ${session.aiLoading?'Menganalisis…':'Analisis dengan AI'}</button>` : ''}
+          <button class="btn ${data.ai?'btn-secondary':'btn-primary'}" type="submit" name="intent" value="search">${icon('search')} Cari sumber</button>
+          ${session.aiLoading?`<button class="btn btn-quiet" type="button" data-action="cancel-ai">Batalkan</button>`:''}
+        </div>
+      </form>
+      <div class="tabs" role="tablist" aria-label="Panel pemeriksaan">${Object.entries(tabs).map(([key,label]) => `<button type="button" class="tab" role="tab" id="tab-${key}" aria-selected="${session.active === key}" tabindex="${session.active === key ? 0 : -1}" aria-controls="claim-panel" data-action="tab" data-tab="${key}">${label}</button>`).join('')}</div>
+      <section role="tabpanel" id="claim-panel" aria-labelledby="tab-${session.active}">${panel()}</section>
+    </div>${claimNote()}</div>
+  </div>`;
+}
+
+function claimNote() {
+  const selected = sourcePool().find(item => item.id === session.selected);
+  const activeSource = selected || currentSource();
+  return `<aside class="surface claim-side stack"><div class="surface-heading"><div class="badge-row">${badge('Sesi sementara','slim')}</div><h2>Catatan Pemeriksaan</h2></div>
+    <dl><div><dt>Pertanyaan</dt><dd>${present(session.query)}</dd></div>
+    <div><dt>Konteks</dt><dd>${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ') || 'Belum diisi'}</dd></div>
+    <div><dt>Rujukan</dt><dd>${sources().length ? sources().map(item=>item.origin==='internet' ? `<a class="link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>` : `<a class="link" href="${detailHref(item)}">${esc(item.title)}</a>`).join('<br>') : 'Belum dipilih'}</dd></div>
+    <div><dt>Sumber pilihan</dt><dd>${selected ? esc(selected.title) : session.selected === 'undecided' ? 'Belum bisa memilih' : 'Belum dipilih'}</dd></div>
+    <div><dt>Perlu ditanyakan</dt><dd>${esc(session.aiResult?.missingInformation?.[0]?.description || activeSource?.gap || 'Belum ditentukan')}</dd></div>
+    ${session.reason ? `<div><dt>Alasan pilihan</dt><dd>${esc(session.reason)}</dd></div>` : ''}
+    <div><dt>Draf konfirmasi</dt><dd>${session.draft ? session.reviewed ? 'Sudah ditinjau' : 'Perlu ditinjau' : 'Belum dibuat'}</dd></div>
+    ${session.received.answer ? `<div><dt>Jawaban yang diterima</dt><dd>${esc(session.received.answer)}${session.received.source ? `<br>${esc(session.received.source)}` : ''}${session.received.date ? ` · ${dateLabel(session.received.date)}` : ''}</dd></div>` : ''}</dl>
+    <details class="note-details"><summary>Penyimpanan catatan</summary><p class="meta">Catatan dan draf tersimpan di halaman dan hilang saat kamu memuat ulang.</p></details>
+    <button type="button" class="btn btn-quiet" data-action="clear"${session.started || session.query || session.draft ? '' : ' disabled'}>Hapus catatan</button></aside>`;
+}
+
+function sourceLink(item, label = 'Buka sumber asli') { return external(item.url,label); }
+
+const sourceStates = {
+  available:['Rujukan ada, kesesuaian belum dicek','slim'],
+  absent:['Rujukan belum ditemukan','amber'],
+  unresolved:['Perlu ditanyakan','amber'],
+  unavailable:['Sumber tidak dapat dibuka','amber'],
+  unreadable:['Bagian sumber belum dapat diperiksa','amber']
+};
+const stateBadge = state => badge(...sourceStates[state]);
+const evidenceOrigin = name => name === 'internet' ? 'Internet · perlu ditinjau' : name === 'database' ? 'Basis data terkurasi' : 'Katalog bawaan';
+function sourceDetails(entry,item) {
+  return `<div class="stack proof-detail"><div class="badge-row">${badge(evidenceOrigin(entry.origin || item?.origin || data.origin),entry.origin==='internet'?'amber':'gray')}</div>
+    ${proof(entry,item)}${item ? metadata(item) : ''}
+    ${item && item.origin!=='internet' ? `<a class="link" href="${detailHref(item)}">Buka detail rujukan</a>` : ''}</div>`;
+}
+
+function webPanel(result) {
+  const web = result.retrieval?.internet;
+  if (!web || web.state==='disabled') return '';
+  const verifiedRegulations = web.items.some(item=>item.domain==='law' && item.state==='ok');
+  const label = web.state==='out_of_scope' ? 'Topik ini berada di luar cakupan sumber web StudentLaw.' :
+    web.state==='empty' ? 'Pencarian belum menemukan publikasi web yang relevan.' :
+    web.state==='partial' ? 'Sebagian publikasi atau situs sumber belum dapat diperiksa.' : verifiedRegulations ? 'Identitas peraturan ditemukan di situs resmi.' : 'Cuplikan ditemukan pada situs penerbit.';
+  return `<section class="surface stack internet-panel" id="penelusuran-internet" tabindex="-1"><div><h2>Penelusuran internet</h2><p class="muted">${label}</p></div>
+    ${web.hosts?.length ? `<p class="meta">Situs diperiksa · ${web.hosts.map(row=>esc(row.host)).join(', ')}</p>` : ''}
+    ${web.items.map(item => `<details class="ai-source"><summary>${esc(item.title)}</summary><div class="stack">
+      <div class="badge-row">${item.state==='inaccessible' ? stateBadge('unavailable') : item.state==='unreadable' ? stateBadge('unreadable') : badge(item.alreadyCurated?'Tautan katalog diperiksa':'Temuan internet · perlu ditinjau',item.alreadyCurated?'green':'amber')}</div>
+      <p class="small">${esc(item.publisher)}${item.checked ? ' · Diakses ' + dateLabel(item.checked) : ''}</p>
+      ${item.evidence.map(entry=>proof(entry,item)).join('')}${metadata(item)}
+      <div class="actions">${sourceLink(item)}${item.state==='ok' && !item.alreadyCurated ? `<button class="btn btn-secondary" type="button" data-action="web-source" data-id="${esc(item.id)}">Pilih untuk dibandingkan</button>${canEdit()?`<button class="btn btn-secondary" type="button" data-action="web-review" data-id="${esc(item.id)}">Siapkan draf kurasi</button>`:''}`:''}</div>
+      </div></details>`).join('')}
+    </section>`;
+}
+
+function aiAnswer() {
+  if (session.aiLoading) return `<div class="surface ai-progress" role="status" aria-live="polite"><span class="spinner"></span><div><strong>Sedang memeriksa rujukan</strong><p class="small muted">Mencari bukti dari katalog${session.internet && data.internet?' dan situs penerbit':''}, lalu menyusun dasar informasi.</p></div></div>`;
+  if (session.aiError) return `<div class="callout amber" id="ai-outcome" tabindex="-1" role="alert">${esc(session.aiError)}</div>`;
+  const result = session.aiResult;
+  if (!result) return '';
+  const byId = new Map(result.evidence.map(row=>[row.id,row]));
+  const allSources = [...data.items,...session.webSources];
+  const excerpts = ids => ids.map(id=>byId.get(id)).filter(Boolean).map(entry => {
+    const item = allSources.find(row=>row.id===entry.sourceId) || result.sources.find(row=>row.id===entry.sourceId);
+    return `<details class="ai-source"><summary>${esc(item?.title || entry.title)} · ${esc(entry.location)}</summary>${sourceDetails(entry,item)}</details>`;
+  }).join('');
+  return `<article class="surface ai-answer stack" id="ai-outcome" tabindex="-1">
+    <div class="badge-row">${stateBadge(result.status==='insufficient' && !result.retrieval.warning ? 'absent' : result.evidence.length?'available':'absent')}${badge(result.origin==='bozrouter'?'Analisis berbantuan AI':'Penelusuran sumber','gray')}</div>
+    <div><h2>Dasar informasi</h2><h3>${result.origin==='bozrouter'?'Inti klaim':'Ringkasan rujukan'}</h3><p class="ai-lede">${esc(result.summary.text)}</p>
+    ${[session.scope,session.study,session.period].some(Boolean) ? `<p class="meta">${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>
+    ${result.retrieval.warning ? note(result.retrieval.warning,'amber') : ''}
+    ${result.requirements.length ? `<section class="stack"><h3>Syarat yang disebut sumber</h3>${result.requirements.map(row=>`<div class="kt-claim"><p>${esc(row.text)}</p>${excerpts(row.evidenceIds)}</div>`).join('')}</section>` : ''}
+    ${result.claims.length ? `<section class="stack"><h3>Bukti yang menjelaskan klaim</h3>${result.claims.map(row=>`<div class="kt-claim stack"><div class="badge-row">${stateBadge('available')}</div><p>${esc(row.statement)}</p>
+    ${row.scope ? `<p class="meta">Cakupan · ${esc(row.scope)}</p>` : ''}${row.limitation ? `<p class="small muted">${esc(row.limitation)}</p>` : ''}${excerpts(row.evidenceIds)}</div>`).join('')}</section>` : excerpts(result.summary.evidenceIds.length ? result.summary.evidenceIds : result.evidence.map(row=>row.id))}
+    ${result.missingInformation.length ? `<section class="callout amber kt-missing stack"><div>${stateBadge('unresolved')}<h3>Informasi yang belum jelas</h3></div><ul>${result.missingInformation.map(row=>`<li>${esc(row.description)}</li>`).join('')}</ul></section>` : ''}
+    <p class="meta">${evidenceOrigin(result.retrieval.database.origin)} · ${result.retrieval.database.sourceCount} rujukan dengan bukti</p>
+    <div class="actions">${result.kt2.available || sources().length>1 ? `<button class="btn btn-secondary" type="button" data-action="tab" data-tab="compare">Bandingkan sumber</button>`:''}
+    ${result.kt3.available ? `<button class="btn btn-secondary" type="button" data-action="tab" data-tab="confirm">Susun pertanyaan dari catatan</button>`:''}
+    ${result.retrieval.internet.state!=='disabled'?'<a class="btn btn-quiet" href="#penelusuran-internet">Lihat hasil web</a>':''}<a class="btn btn-quiet" href="/informasi">Cari lagi di katalog</a></div>
+    </article>`;
+}
+
+const termsGuide = {'PRS':'Perubahan Rencana Studi','UPPS':'Unit Pengelola Program Studi','SKS':'Satuan Kredit Semester','IPS':'Indeks Prestasi Semester','BPP':'Biaya Penyelenggaraan Pendidikan'};
+function glossary(item) {
+  const content = [item.requirement,item.summary,...sourceEvidence(item).map(row=>row.text)].join(' ');
+  const found = Object.entries(termsGuide).filter(([key])=>new RegExp('\\b'+key+'\\b').test(content));
+  return found.length ? `<details class="note-details"><summary>Arti istilah</summary><dl>${found.map(([key,value])=>`<dt>${key}</dt><dd>${value}</dd>`).join('')}</dl></details>`:'';
+}
+
+function evidence() {
+  const item = currentSource();
+  const domain = claimDomain(session.domain,[session.query,session.scope].join(' '));
+  const lead = session.started && !session.aiResult && session.query ?
+    selectEvidence(sourcesForDomain(sourcePool(),domain),session.query,session.sourceIds,session)[0] : null;
+  const keyDetails = lead ? [lead.title,lead.version].filter(Boolean).map(esc).join(' · ') : '';
+  const quickProof = lead ? `<section class="surface stack quick-proof" id="quick-proof" tabindex="-1"><div><h2>Ringkasan rujukan</h2><p class="meta">${keyDetails}</p></div>${proof(lead,{url:lead.url})}</section>` : '';
+  const answer = aiAnswer() + quickProof;
+  const internet = session.aiResult ? webPanel(session.aiResult) : '';
+  if (!item) return `<div class="stack">${answer}${internet}${session.aiLoading || session.aiResult?'':empty(session.started ? 'Rujukan belum ditemukan' : 'Mulai dari pertanyaan atau sumber',
+    session.started ? 'Coba ubah kata kunci, pilih dokumen, atau buka direktori untuk menghubungi unit terkait.' : 'Masukkan pertanyaan atau buka satu dokumen dari portal.',
+    `<div class="actions centered"><a href="/informasi" class="btn btn-secondary">Jelajahi sumber</a>${session.started ? '<a href="/layanan" class="btn btn-secondary">Lihat direktori</a>' : ''}</div>`, 'file')}</div>`;
+  const entries = sourceEvidence(item);
+  const source = `<article class="surface stack source-inspection"><div><div class="badge-row">${stateBadge(entries.length?'available':'unreadable')}${badge(evidenceOrigin(item.origin || data.origin),'gray')}</div>
+    <h2 id="source-evidence-title" tabindex="-1">${esc(item.title)}</h2><p class="muted">${esc(item.publisher)} · ${present(item.scope)}</p></div>
+    ${sources().length > 1 ? `<label class="field"><span>Rujukan yang diperiksa</span><select data-change="primary">${sources().map(row => `<option value="${esc(row.id)}"${row.id === item.id ? ' selected' : ''}>${esc(row.title)}</option>`).join('')}</select></label>` : ''}
+    <div><h3>Ringkasan sumber</h3><p>${esc(item.summary || item.description || 'Periksa cuplikan serta publikasi asal.')}</p></div>
+    ${item.requirement ? `<div><h3>Syarat yang disebut</h3><p>${esc(item.requirement)}</p></div>` : ''}
+    ${entries.map(entry => `<details class="ai-source"><summary>${esc(entry.location)}</summary>${sourceDetails({...entry,origin:item.origin || data.origin},item)}</details>`).join('')}
+    ${item.gap ? `<div class="callout amber">${stateBadge('unresolved')}<p>${esc(item.gap)}</p></div>` : ''}
+    <div class="actions">${sourceLink(item)}${item.guideUrl ? external(item.guideUrl,'Baca versi web') : ''}
+    ${item.gap?'<button class="btn btn-secondary" type="button" data-action="tab" data-tab="confirm">Susun pertanyaan dari catatan</button>':''}
+    ${sources().length>1?`<button class="btn btn-secondary" type="button" data-action="tab" data-tab="compare">Kembali ke Banding Konteks</button>`:''}</div>
+    <details class="note-details"><summary>Metadata sumber</summary>${metadata(item)}</details>${glossary(item)}
+    </article>`;
+  return `<div class="stack">${session.inspected ? source + answer : answer + source}${internet}</div>`;
+}
+function contextMatch(value, context, period = false) {
+  if (!value || !context) return '';
+  const a = value.toLowerCase();
+  const b = context.toLowerCase();
+  if (period) {
+    const yearA = a.match(/\d{4}(?:\/\d{4})?/);
+    const yearB = b.match(/\d{4}(?:\/\d{4})?/);
+    if (!yearA || !yearB) return '';
+    if (yearA[0] !== yearB[0]) {
+      return yearA[0].startsWith(yearB[0]) || yearB[0].startsWith(yearA[0]) ? 'Perlu dicocokkan' : 'Berbeda';
+    }
+    const semesterA = a.match(/ganjil|genap/)?.[0];
+    const semesterB = b.match(/ganjil|genap/)?.[0];
+    if (semesterA && semesterB && semesterA !== semesterB) return 'Berbeda';
+    return semesterB && !semesterA ? 'Tahun sesuai' : 'Sesuai';
+  }
+  if (/universitas/.test(a) && /fakultas/.test(b)) return 'Cakupan universitas';
+  return a.includes(b) || b.includes(a) ? 'Sesuai' : 'Berbeda';
+}
+
+function compare() {
+  const [a,b] = sources();
+  const options = (chosen,excluded) => `<option value="">Pilih sumber</option>${sourcePool().filter(item=>item.id!==excluded).map(item=>`<option value="${esc(item.id)}"${chosen===item.id?' selected':''}>${esc(item.title)}${item.origin==='internet'?' (Internet)':''}</option>`).join('')}`;
+  const rows = [
+    ['Fakultas / cakupan',item=>item.scope,session.scope],
+    ['Periode',item=>item.period,session.period,true],
+    ['Semester studi',item=>item.semester],
+    ['Pihak layanan',item=>(item.serviceIds ?? []).map(id=>services.find(row=>row.id===id)?.name).filter(Boolean).join(' · ')]
+  ];
+  const other = [['Penerbit',item=>item.publisher],['Terbit publikasi',item=>item.published ? dateLabel(item.published) : ''],
+    ['Mulai berlaku aturan',item=>item.effective ? dateLabel(item.effective) : ''],
+    ['Persyaratan',item=>item.requirement],['Yang belum dijelaskan',item=>item.gap]];
+  const row = ([label,value,context,period]) => `<div class="compare-row" role="row"><strong class="compare-aspect" role="rowheader">${label}</strong>${[a,b].map((item,index)=>{
+    const resolved = value(item);
+    const match = resolved && context ? contextMatch(resolved,context,period) : '';
+    const text = resolved ? esc(resolved) : 'Tidak dijelaskan';
+    return `<div class="compare-value" role="cell"><span class="mobile-label">Sumber ${index?'B':'A'}</span>${text}
+    ${match ? '<br>' + badge(match,match==='Berbeda'?'amber':match==='Sesuai'?'green':'gray') : ''}</div>`;
+  }).join('')}</div>`;
+  const sourceLabel = (item,index) => `<div class="source-card"><div class="badge-row">${badge('Sumber ' + index)}${badge(evidenceOrigin(item.origin || data.origin),item.origin==='internet'?'amber':'gray')}</div><h3>${esc(item.title)}</h3>
+    <div class="actions"><button class="btn btn-secondary" type="button" data-action="inspect" data-id="${esc(item.id)}">Periksa bukti ${index}</button>${sourceLink(item,'Buka sumber ' + index)}</div></div>`;
+  return `<article class="surface stack"><div><h2>Banding konteks</h2><p class="muted">Cocokkan fakultas, periode, semester studi, dan pihak layanan sebelum menentukan rujukan.</p>
+    ${[session.scope,session.study,session.period].some(Boolean)?`<p class="meta">Konteksmu · ${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ')}</p>`:''}</div>
+    <form class="stack" data-form="compare"><div class="form-row"><label class="field"><span>Sumber A</span><select name="a">${options(a?.id,b?.id)}</select></label><label class="field"><span>Sumber B</span><select name="b">${options(b?.id,a?.id)}</select></label></div>
+    <button type="submit" class="btn btn-secondary">Bandingkan</button></form>
+    ${a && b ? `<div class="form-row compare-sources">${sourceLabel(a,'A')}${sourceLabel(b,'B')}</div>
+      <div class="comparison" role="table" aria-label="Perbandingan konteks">
+        <div class="compare-row compare-head" role="row"><strong role="columnheader">Aspek</strong><strong role="columnheader">Sumber A</strong><strong role="columnheader">Sumber B</strong></div>
+        ${rows.map(row).join('')}</div>
+      <details class="note-details"><summary>Lihat aspek lainnya</summary><div class="comparison comparison-secondary" role="table" aria-label="Rincian sumber">${other.map(row).join('')}</div></details>
+      ${a.authority!==b.authority ? note('Periksa fungsi masing-masing publikasi, cakupan, dan tanggal. Tanggal terbit atau nama lembaga saja belum menunjukkan sumber yang sesuai.') : ''}
+      ${session.aiResult?.missingInformation?.length?`<div class="callout amber">${stateBadge('unresolved')}<p>${esc(session.aiResult.missingInformation[0].description)}</p></div>`:''}
+      <form class="stack" data-form="choice"><fieldset class="choice-set"><legend>Sumber yang lebih sesuai dengan situasimu</legend><div class="choices">${[[a.id,'Sumber A'],[b.id,'Sumber B'],['undecided','Belum bisa memilih']].map(([value,label])=>`<label class="choice"><input type="radio" name="selected" value="${esc(value)}"${session.selected===value?' checked':''}>${label}</label>`).join('')}</div></fieldset>
+        <label class="field"><span>Alasan pilihan <small>(opsional)</small></span><textarea name="reason" data-input="comparison-reason" maxlength="250" placeholder="Misalnya periode dan cakupannya sesuai">${esc(session.reason)}</textarea></label>
+        <div class="actions"><button class="btn btn-primary" type="submit">Simpan pilihan</button><button class="btn btn-secondary" type="button" data-action="compare-confirm">Susun pertanyaan dari catatan</button></div></form>` :
+        note('Pilih dua sumber untuk menampilkan perbandingan.')}
+    </article>`;
+}
+
+function confirmationSource() {
+  return sources().find(item=>item.id===session.selected) ?? sources()[0];
+}
+
+function pickRecipients() {
+  const term = [session.query,session.scope,confirmationSource()?.title].join(' ');
+  const fromAnalysis = session.aiResult?.kt3?.recipientIds ?? [];
+  const contextual = confirmationSource()?.serviceIds ?? [];
+  const domain = claimDomain(session.domain,[session.query,session.scope].join(' '));
+  const available = sourcesForDomain(services,domain);
+  const order = [...contextual,...fromAnalysis,...findSources(available,term).map(item=>item.id),...available.map(item=>item.id)];
+  return [...new Set(order)].map(id=>available.find(item=>item.id===id)).filter(Boolean);
+}
+
+const messageFields = [['situation','Situasi'],['reading','Yang dibaca'],['unclear','Yang belum jelas'],['question','Pertanyaan']];
+
+function makeDraft() {
+  const recipient = services.find(item=>item.id===session.recipient);
+  if (!recipient) { session.draftFields = null; return ''; }
+  const source = confirmationSource();
+  const context = [session.scope,session.study,session.period].filter(Boolean).join(' · ');
+  const query = session.query.trim();
+  const question = session.aiResult?.kt3?.question || (query && (query.endsWith('?') ? query :
+    `Bisakah Bapak/Ibu menjelaskan ketentuan terkait “${query.replace(/[.!]+$/,'')}”?`));
+  session.draftFields = {
+    situation:context ? `Saya memerlukan konfirmasi untuk ${context}.` : '',
+    reading:source ? `Saya membaca “${source.title}” dari ${source.publisher}${source.period?' ('+source.period+')':''}.` : '',
+    unclear:session.aiResult?.missingInformation?.[0]?.description || source?.gap || '',
+    question:question || 'Bisakah Bapak/Ibu menjelaskan ketentuan dan prosedur yang berlaku?'
+  };
+  return composeDraft();
+}
+
+function composeDraft() {
+  const recipient = services.find(item=>item.id===session.recipient);
+  if (!recipient || !session.draftFields?.question?.trim()) return '';
+  const fields = session.draftFields;
+  const question = fields.question.trim();
+  const message = [fields.situation,fields.reading,fields.unclear ? 'Yang ingin saya pastikan: ' + fields.unclear : '',
+    question.endsWith('?') ? question : question.replace(/[.!]+$/,'') + '?'].map(value=>value.trim()).filter(Boolean);
+  return `Yth. ${recipient.short},\n\n${message.join('\n\n')}\n\nTerima kasih.`;
+}
+
+function confirm() {
+  const recipient = services.find(item=>item.id===session.recipient);
+  const options = pickRecipients();
+  return `<article class="surface stack"><div><h2>Bantuan konfirmasi</h2><p class="muted">Pilih pihak yang sesuai, susun pertanyaan, lalu tinjau penerima dan isi.</p></div>
+    <label class="field"><span>Pihak yang dituju</span><select id="recipient" data-change="recipient"><option value="">Pilih unit layanan</option>
+    ${options.map(item=>`<option value="${esc(item.id)}"${item.id===recipient?.id?' selected':''}>${esc(item.name)}</option>`).join('')}</select></label>
+    ${recipient ? `<div class="source-card"><h3>${esc(recipient.name)}</h3><p class="small">${esc(recipient.description)}</p><p class="meta">${esc(recipient.scope)} · Kanal diperiksa ${dateLabel(recipient.checked)}</p>${external(recipient.url,'Buka kanal layanan')}</div>
+      <section class="stack draft-fields"><h3>Susun pesan</h3><div class="field"><span>Kepada</span><p>${esc(recipient.name)}</p></div>
+      ${messageFields.map(([key,label])=>`<label class="field"><span>${label}</span><textarea id="draft-${key}" data-input="draft-field" data-field="${key}" maxlength="${key==='question'?600:450}">${esc(session.draftFields?.[key])}</textarea></label>`).join('')}
+      <button class="btn btn-secondary" type="button" data-action="generate">Isi ulang dari catatan</button></section>
+      <section class="draft-preview stack"><h3>Pratinjau pesan</h3><p id="draft-preview">${esc(session.draft || 'Isi pertanyaan untuk menampilkan pratinjau.')}</p>
+      <label class="checkline"><input type="checkbox" id="reviewed" data-change="review"${session.reviewed?' checked':''}${session.draft.trim()?'':' disabled'}><span>Saya sudah meninjau penerima, konteks, dan isi pesan.</span></label>
+      <button type="button" id="copy" class="btn btn-primary" data-action="copy"${session.reviewed?'':' disabled'}>${icon('copy')} Salin pesan</button>
+      ${session.confirmMessage ? `<div role="status">${note(session.confirmMessage,'success')}</div>` : ''}</section>` : note('Pilih pihak yang relevan untuk menyiapkan draf berdasarkan catatanmu.')}
+    <details class="note-details"${session.received.answer?' open':''}><summary>Catat jawaban yang diterima</summary><form class="stack received-form" data-form="received">
+    <label class="field"><span>Jawaban</span><textarea name="answer" maxlength="600">${esc(session.received.answer)}</textarea></label>
+    <div class="form-row"><label class="field"><span>Sumber konfirmasi</span><input name="source" maxlength="130" value="${esc(session.received.source)}"></label>
+    <label class="field"><span>Tanggal</span><input type="date" name="date" value="${esc(session.received.date)}"></label></div>
+    <button class="btn btn-secondary">Simpan di catatan</button></form></details>
+    </article>`;
+}
+const cmsFields = [
+  ['title','Judul',160,true],['publisher','Penerbit',110,true],['url','URL publikasi asli (HTTPS)',450,true,'url'],
+  ['sourceType','Jenis rujukan',60],['scope','Cakupan',100,true],['period','Periode',60],['version','Versi rujukan',100],
+  ['published','Tanggal terbit',10,false,'date'],['effective','Tanggal mulai berlaku',10,false,'date'],
+  ['checked','Tanggal pemeriksaan sumber',10,false,'date'],['reviewDue','Pemeriksaan berikutnya',10,false,'date'],
+  ['rights','Hak penggunaan',180,true],['tags','Kata kunci pencarian',210],
+  ['description','Deskripsi singkat',400,true,'textarea'],['summary','Ringkasan editorial',1400,false,'textarea'],
+  ['requirement','Syarat yang disebut',600,false,'textarea'],['gap','Batas informasi',600,false,'textarea'],
+  ['quote','Kutipan yang diizinkan',400,false,'textarea'],['location','Lokasi kutipan di sumber',200]
+];
+const stateNames = {draft:'Draf',review:'Menunggu tinjauan',published:'Terbit',archived:'Arsip'};
+const canEdit = () => ['owner','editor'].includes(data.role);
+const canReview = () => ['owner','reviewer'].includes(data.role);
+
+function management() {
+  const heading = `<div class="page-head"><p class="eyebrow"><span class="eyebrow-dot"></span> Administrasi</p><h1>Kelola konten</h1><p class="lede">Siapkan sumber, tinjau metadata, dan terbitkan ke portal.</p>${data.role?`<div class="badge-row cms-role-badge">${badge(roleLabels[data.role],'green')}</div>`:''}</div>`;
+  if (!data.role) return `<div class="wrap page">${heading}${empty('Ruang pengelola',data.identity.signedIn
+    ? 'Akun ini memiliki akses mahasiswa. Peran redaksi ditetapkan oleh Administrator.'
+    : 'Masuk dengan akun ' + providerLabel() + ' yang diberi peran redaksi.',
+    '<div class="actions centered"><a class="btn btn-primary" href="/masuk?peran=editor">Pilih peran masuk</a><a class="btn btn-secondary" href="/portal">Buka portal</a></div>','shield')}${cms.error ? note(cms.error,'amber') : ''}</div>`;
+  const formValue = cms.edit?.data ?? {};
+  const form = cms.edit ? `<form class="surface stack" data-form="cms"><h2>${cms.edit.source_id ? 'Sunting draf' : 'Buat draf'}</h2>
+    <label class="field"><span>Kategori</span><select name="category">${categories.map(item => `<option${item === formValue.category ? ' selected' : ''}>${item}</option>`).join('')}</select></label>
+    <label class="field"><span>Topik</span><select name="topic"><option value="">Pilih topik</option>${topics.map(item => `<option${item === formValue.topic ? ' selected' : ''}>${item}</option>`).join('')}</select></label>
+    <div class="form-row">${cmsFields.map(([name,label,max,required,type = 'text']) => `<label class="field"><span>${label}</span>${type === 'textarea'
+      ? `<textarea name="${name}" maxlength="${max}"${required ? ' required' : ''}>${esc(formValue[name])}</textarea>`
+      : `<input name="${name}" type="${type}" maxlength="${max}" value="${esc(formValue[name])}"${required ? ' required' : ''}>`}</label>`).join('')}</div>
+    <label class="checkline"><input type="checkbox" name="indexed"${formValue.indexed ? ' checked' : ''}><span>Kutipan sudah diperiksa dan boleh digunakan untuk analisis.</span></label>
+    <div class="actions"><button class="btn btn-primary" ${cms.pending ? 'disabled' : ''}>Simpan draf</button><button class="btn btn-secondary" type="button" data-action="cms-cancel">Tutup</button></div></form>` : '';
+  const unavailable = new Set((cms.rows ?? []).map(row => row.source_id));
+  const eligible = official.filter(item => !unavailable.has(item.id));
+  const seedForm = canEdit() && eligible.length && !cms.edit && cms.rows !== null ? `<form class="surface stack" data-form="cms-import">
+    <div><h2>Revisi rujukan katalog</h2><p class="muted">Perubahan dipublikasikan setelah peninjauan.</p></div>
+    <label class="field"><span>Rujukan</span><select name="sourceId"><option value="">Pilih rujukan terbit</option>${eligible.map(item => `<option value="${esc(item.id)}">${esc(item.title)}</option>`).join('')}</select></label>
+    <button class="btn btn-secondary" ${cms.pending?'disabled':''}>Buat draf revisi</button></form>` : '';
+  return `<div class="wrap page stack">${heading}${data.role==='owner'?manageRoles():''}${cms.error ? `<div id="cms-error" role="alert" tabindex="-1">${note(cms.error,'amber')}</div>` : ''}${form}${seedForm}
+    <section class="surface"><div class="section-head"><h2>Versi konten</h2>${canEdit() && !cms.edit ? '<button class="btn btn-primary" type="button" data-action="cms-new">Buat draf</button>' : ''}</div>
+    ${cms.rows === null ? '<p class="muted">Memuat versi konten…</p>' : cms.rows.length ? `<div class="cms-table">${cms.rows.map(cmsRow).join('')}</div>` :
+      '<p class="muted">Konten kurasi dari CMS akan muncul di sini. Sumber bawaan portal sudah tersedia di katalog.</p>'}</section></div>`;
+}
+
+function manageRoles() {
+  return `<section class="surface stack" aria-labelledby="role-admin-title"><div><h2 id="role-admin-title">Kelola peran redaksi</h2>
+    <p class="muted">Tetapkan peran berdasarkan email akun ${providerLabel()}. Akses berlaku hanya untuk peran yang dipilih Administrator.</p></div>
+    ${roleAssignments.error ? `<div role="alert">${note(roleAssignments.error,'amber')}</div>` : ''}
+    <form class="role-admin-form" data-form="cms-role">
+      <label class="field"><span>Email akun ${providerLabel()}</span><input id="cms-role-email" type="email" name="email" maxlength="254" placeholder="nama@kampus.ac.id" value="${esc(roleAssignments.form?.email ?? '')}" required></label>
+      <label class="field"><span>Peran</span><select name="role"><option value="editor">Editor</option><option value="reviewer"${roleAssignments.form?.role==='reviewer'?' selected':''}>Peninjau</option></select></label>
+      <button class="btn btn-primary" ${roleAssignments.pending?'disabled':''}>Simpan peran</button>
+    </form>
+    ${roleAssignments.rows===null ? '<p class="meta">Memuat daftar peran…</p>' :
+      roleAssignments.rows.length ? `<div class="cms-table">${roleAssignments.rows.map(row=>`<div class="cms-row"><div><strong>${esc(row.email)}</strong><p class="meta">${esc(roleLabels[row.role])}</p></div>
+        <button type="button" class="btn btn-secondary" data-action="role-remove" data-email="${esc(row.email)}" aria-label="Cabut peran ${esc(row.email)}" ${roleAssignments.pending?'disabled':''}>Cabut peran</button></div>`).join('')}</div>`
+      : '<p class="meta">Belum ada akun Editor atau Peninjau yang ditambahkan.</p>'}</section>`;
+}
+
+async function loadRoles() {
+  roleAssignments.pending = true;
+  try {
+    roleAssignments.rows = (await api('/api/cms/roles')).rows;
+  } catch (error) {
+    roleAssignments.rows = [];
+    roleAssignments.error = error.message;
+  } finally {
+    roleAssignments.pending = false;
+    if (route().path==='/kelola') render();
+  }
+}
+
+async function editRole(change) {
+  if (roleAssignments.pending || data.role!=='owner') return;
+  roleAssignments.pending = true;
+  roleAssignments.error = '';
+  if (change.action==='grant') roleAssignments.form = change;
+  render();
+  try {
+    await api('/api/cms/roles',change);
+    roleAssignments.rows = (await api('/api/cms/roles')).rows;
+    if (change.action==='grant') roleAssignments.form = null;
+    toast(change.action==='grant'?'Peran disimpan.':'Peran dicabut.');
+  } catch (error) {
+    roleAssignments.error = error.message;
+  } finally {
+    roleAssignments.pending = false;
+    if (route().path==='/kelola') render('cms-role-email');
+  }
+}
+
+function cmsRow(row) {
+  const button = (name,label) => `<button type="button" class="btn btn-secondary" data-action="${name}" data-id="${esc(row.source_id)}" data-revision="${row.revision}"${cms.pending ? ' disabled' : ''}>${label}</button>`;
+  let actions = '';
+  if (row.state === 'draft' && canEdit()) actions += button('cms-edit','Sunting') + button('cms-submit','Ajukan tinjauan');
+  if (row.state === 'review' && canReview()) actions += button('cms-preview','Lihat isi') + button('cms-publish','Terbitkan') + button('cms-return','Kembalikan ke draf');
+  if (row.state === 'published' && canEdit() && !cms.rows.some(other => other.source_id === row.source_id && ['draft','review'].includes(other.state))) actions += button('cms-revise','Buat revisi');
+  return `<div class="cms-row"><div><h3>${esc(row.data.title)}</h3><p class="meta">${esc(row.data.category)} · Revisi ${row.revision} · ${stateNames[row.state]}${row.data.reviewDue ? ` · Tinjau ${dateLabel(row.data.reviewDue)}` : ''}</p></div><div class="actions">${actions}</div></div>`;
+}
+
+async function api(url, data, signal) {
+  const response = await fetch(url, data === undefined ? {signal} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),signal});
+  const output = await response.json();
+  if (!response.ok) throw new Error(output.message || 'Permintaan belum berhasil.');
+  return output;
+}
+
+async function refreshData(signal) {
+  const output = await api('/api/catalogue',undefined,signal);
+  data.items = mergeCatalogue(official,output.items);
+  Object.assign(data,{ai:output.ai,internet:output.internet,origin:output.origin || 'bundle',aiProvider:output.aiProvider || data.aiProvider,authProvider:output.authProvider || data.authProvider,role:output.role,identity:output.identity ?? data.identity,connected:true});
+}
+
+async function loadCms() {
+  cms.pending = true;
+  try {
+    cms.rows = (await api('/api/cms')).rows;
+    cms.error = '';
+  } catch (error) {
+    cms.rows = [];
+    cms.error = error.message;
+  } finally {
+    cms.pending = false;
+    if (route().path === '/kelola') render();
+  }
+}
+
+async function cmsMutation(payload) {
+  if (cms.pending) return;
+  cms.pending = true;
+  cms.error = '';
+  try {
+    await api('/api/cms',payload);
+    cms.edit = null;
+    await refreshData();
+    cms.rows = (await api('/api/cms')).rows;
+    toast(payload.action === 'publish' ? 'Konten terbit di portal.' : 'Perubahan disimpan.');
+  } catch (error) {
+    cms.error = error.message;
+  } finally {
+    cms.pending = false;
+    if (route().path === '/kelola') render();
+  }
+}
+
+function showCmsPreview(row) {
+  const body = document.createElement('dialog');
+  body.className = 'surface cms-dialog';
+  body.innerHTML = `<div class="stack"><h2>${esc(row.data.title)}</h2><p class="muted">${esc(row.data.publisher)}</p>${metadata(row.data)}<p>${esc(row.data.description)}</p>
+    ${row.data.summary ? `<p>${esc(row.data.summary)}</p>` : ''}${row.data.requirement ? `<p>${esc(row.data.requirement)}</p>` : ''}${quote(row.data)}${row.data.gap ? note(row.data.gap) : ''}
+    <p class="meta">${esc(row.data.rights)} · Pemeriksaan berikutnya ${dateLabel(row.data.reviewDue)}</p><div class="actions">${external(row.data.url)}<form method="dialog"><button class="btn btn-secondary">Tutup</button></form></div></div>`;
+  document.body.append(body);
+  body.addEventListener('close',() => body.remove(),{once:true});
+  body.showModal();
+}
+
+function setTab(tab, focus = true) {
+  if (!Object.hasOwn(tabs,tab) || tab===session.active) return;
+  session.active = tab;
+  if (tab !== 'evidence') session.inspected = false;
+  const panel = document.getElementById('claim-panel');
+  if (!panel) { render(focus ? `tab-${tab}` : ''); return; }
+  for (const tabButton of document.querySelectorAll('[role="tab"][data-tab]')) {
+    const active = tabButton.dataset.tab===tab;
+    tabButton.setAttribute('aria-selected',String(active));
+    tabButton.tabIndex = active ? 0 : -1;
+  }
+  panel.setAttribute('aria-labelledby','tab-' + tab);
+  panel.innerHTML = {evidence,compare,confirm}[tab]();
+  movePanel(panel.firstElementChild);
+  if (focus) document.getElementById('tab-' + tab)?.focus({preventScroll:true});
+}
+
+function saveChoice(form) {
+  const values = new FormData(form);
+  const selected = values.get('selected') ?? '';
+  const reason = String(values.get('reason') ?? '').trim();
+  if (selected === session.selected && reason === session.reason) return;
+  if (selected !== session.selected) { session.draft = ''; session.draftFields = null; }
+  session.reviewed = false;
+  session.confirmMessage = '';
+  Object.assign(session,{selected, reason});
+  if (session.recipient && !session.draft) session.draft = makeDraft();
+}
+
+async function analyze() {
+  if (!session.consent || session.aiLoading || !data.ai) return;
+  const id = ++runId;
+  aiController?.abort();
+  aiController = new AbortController();
+  const payload = {query:session.query.trim(),domain:session.domain,scope:session.scope,study:session.study,period:session.period,
+    sourceIds:session.sourceIds,consent:true,internet:session.internet && data.internet};
+  Object.assign(session,{aiLoading:true,aiError:'',aiResult:null,reviewed:false,confirmMessage:'',inspected:false});
+  render('tab-evidence');
+  try {
+    const output = await api('/api/analyze',payload,aiController.signal);
+    if (id === runId) {
+      session.aiResult = output.result;
+      session.webSources = output.result.retrieval.internet.items;
+      const usable = new Set(sourcePool().map(item=>item.id));
+      session.sourceIds = [...new Set([...session.sourceIds,...output.result.kt2.sourceIds])].filter(id=>usable.has(id)).slice(0,2);
+      if (!usable.has(session.primary)) session.primary = session.sourceIds[0] || '';
+      if (session.recipient && !session.draftFields) session.draft = makeDraft();
+    }
+  } catch (error) {
+    if (id === runId) session.aiError = error.message;
+  } finally {
+    if (id === runId) {
+      session.aiLoading = false;
+      if (route().path === sessionPath) {
+        render(session.active === 'evidence' ? 'ai-outcome' : '');
+        scrollTarget(document.querySelector('#ai-outcome'));
+      }
+    }
+  }
+}
+
+function claimError(message,field) {
+  session.formError = message;
+  render(field);
+  document.querySelector('#claim-form-error')?.scrollIntoView({block:'nearest'});
+}
+
+async function copyDraft() {
+  if (!session.reviewed || !session.draft.trim()) return;
+  const current = session;
+  const text = session.draft;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (session !== current || session.draft !== text) return;
+    session.confirmMessage = 'Pesan disalin. Sampaikan melalui kanal unit yang sesuai.';
+    render('copy');
+    toast(session.confirmMessage);
+  } catch {
+    const preview = document.querySelector('#draft-preview');
+    if (preview) {
+      const range = document.createRange();
+      range.selectNodeContents(preview);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    }
+    toast('Salin teks yang dipilih secara manual.');
+  }
+}
+
+document.addEventListener('click', event => {
+  const control = event.target.closest('[data-action]');
+  if (control) {
+    const {action, tab, category, id, revision, index, role, email} = control.dataset;
+    switch (action) {
+      case 'entry-role':
+        history.replaceState(null,'','/masuk?peran=' + chooseRole(role));
+        render('role-' + chooseRole(role));
+        break;
+      case 'role-remove': editRole({action:'remove',email}); break;
+      case 'filter':
+        homeCategory = category;
+        document.querySelector('#home-editorial').innerHTML = homeEditorial();
+        movePanel(document.querySelector('#home-editorial .card-grid'));
+        document.getElementById(control.id)?.focus({preventScroll:true});
+        break;
+      case 'topic': startTopic(Number(index)); break;
+      case 'mark': {
+        if (marked.has(id)) marked.delete(id);
+        else if (marked.size < 2) marked.add(id);
+        else { toast('Lepas salah satu rujukan sebelum memilih yang lain.'); break; }
+        render();
+        document.querySelector(`[data-action="mark"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+        break;
+      }
+      case 'clear-marks':
+        marked.clear();
+        render();
+        break;
+      case 'compare-marks': {
+        const ids = [...marked];
+        if (ids.length !== 2) break;
+        invalidate({draft:true});
+        Object.assign(session,{sourceIds:ids,primary:ids[0],selected:'',reason:'',started:true,active:'compare'});
+        if (session.recipient) session.draft = makeDraft();
+        marked.clear();
+        nav(sessionPath);
+        break;
+      }
+      case 'cancel-ai':
+        invalidate();
+        render('tab-evidence');
+        toast('Analisis dibatalkan. Rujukan tetap tersedia.');
+        break;
+      case 'source': openSource(id); break;
+      case 'inspect': inspectSource(id); break;
+      case 'web-source': {
+        const found = session.webSources.find(item=>item.id===id && item.state==='ok');
+        if (!found) break;
+        const first = sources().find(item=>item.id!==id)?.id;
+        const next = [first,id].filter(Boolean);
+        if (next.join()!==session.sourceIds.join()) {
+          session.selected = '';
+          session.reason = '';
+          session.reviewed = false;
+          session.confirmMessage = '';
+          session.sourceIds = next;
+          session.primary = next[0];
+          session.draft = session.recipient ? makeDraft() : '';
+        }
+        setTab('compare');
+        break;
+      }
+      case 'web-review': {
+        const item = session.webSources.find(row=>row.id===id && row.state==='ok');
+        if (!canEdit() || !item) break;
+        cms.edit = {data:{title:item.title,publisher:item.publisher,url:item.url,scope:item.scope,published:item.published,
+          checked:item.checked,category:'Panduan',sourceType:item.sourceType,rights:'Metadata dan tautan'}};
+        nav('/kelola');
+        break;
+      }
+      case 'clear':
+        invalidate();
+        session = createSession();
+        render('query');
+        toast('Catatan pemeriksaan dihapus.');
+        break;
+      case 'tab': setTab(tab); break;
+      case 'compare-confirm':
+        saveChoice(control.closest('form'));
+        setTab('confirm');
+        break;
+      case 'generate':
+        session.draft = makeDraft();
+        session.reviewed = false;
+        session.confirmMessage = '';
+        render('draft-question');
+        break;
+      case 'copy': copyDraft(); break;
+      case 'cms-new': cms.edit = {data:{}}; render(); break;
+      case 'cms-cancel': cms.edit = null; render(); break;
+      case 'cms-edit': case 'cms-preview': {
+        const row = cms.rows.find(item => item.source_id === id && item.revision === Number(revision));
+        if (!row) break;
+        if (action === 'cms-preview') showCmsPreview(row);
+        else { cms.edit = row; render(); }
+        break;
+      }
+      case 'cms-submit': case 'cms-publish': case 'cms-return': case 'cms-revise':
+        cmsMutation({action:action.slice(4), id, revision:Number(revision)});
+        break;
+    }
+    return;
+  }
+  const link = event.target.closest('a[href]');
+  if (!link || event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.hasAttribute('download')) return;
+  if (link.hasAttribute('data-auth-enter')) {
+    document.getElementById('auth-launch-wait')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'auth-launch-wait';
+    overlay.className = 'auth-launch';
+    overlay.innerHTML = waitScene('Membuka halaman masuk…');
+    document.body.append(overlay);
+    return;
+  }
+  if (link.target) return;
+  const href = link.getAttribute('href');
+  if (href === '#penelusuran-internet') {
+    const destination = document.getElementById('penelusuran-internet');
+    if (destination) {
+      event.preventDefault();
+      destination.focus({preventScroll:true});
+      scrollTarget(destination,'start');
+    }
+    return;
+  }
+  if (!href?.startsWith('/') || href.startsWith('//')) return;
+  event.preventDefault();
+  nav(href);
+});
+
+document.addEventListener('keydown', event => {
+  const tab = event.target.closest('[role="tab"]');
+  if (!tab || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+  const keys = Object.keys(tabs);
+  const position = keys.indexOf(tab.dataset.tab);
+  event.preventDefault();
+  setTab(event.key === 'Home' ? keys[0] : event.key === 'End' ? keys.at(-1) : keys[(position + (event.key === 'ArrowLeft' ? -1 : 1) + keys.length) % keys.length]);
+});
+
+document.addEventListener('submit', event => {
+  const form = event.target;
+  const type = form.dataset.form;
+  if (!type) return;
+  event.preventDefault();
+  const values = new FormData(form);
+  switch (type) {
+    case 'search': {
+      const query = values.get('q').trim();
+      if (!query) return;
+      const {path,params} = route();
+      params.set('q',query);
+      params.delete('halaman');
+      nav((path === '/peraturan' ? '/peraturan' : '/cari') + '?' + params);
+      break;
+    }
+    case 'catalogue-filters': {
+      const {path,params} = route();
+      const topic = values.get('topik');
+      params.delete('halaman');
+      if (topic) params.set('topik',topic);
+      else params.delete('topik');
+      if (values.has('arsip')) params.set('arsip','1');
+      else params.delete('arsip');
+      nav(path + (params.size ? '?' + params : ''));
+      break;
+    }
+    case 'claim': {
+      const intent = event.submitter?.value || 'search';
+      const query = values.get('query').trim();
+      const scope = values.get('scope').trim();
+      const period = values.get('period').trim();
+      const study = values.get('study').trim();
+      const internet = values.has('internet');
+      const consent = values.has('consent');
+      Object.assign(session,{query,scope,study,period,consent,internet});
+      if (intent === 'ai' && query.length < 8) {
+        claimError('Tulis pertanyaan yang lebih jelas, minimal 8 karakter.','query');
+        return;
+      }
+      if (intent === 'ai' && !consent) {
+        claimError('Centang persetujuan sebelum mengirim pertanyaan ke BozRouter.','ai-consent');
+        return;
+      }
+      if (!query && !sources().length) {
+        claimError('Masukkan pertanyaan atau pilih satu dokumen dari portal.','query');
+        return;
+      }
+      const domain = claimDomain(session.domain,[query,scope].join(' '));
+      const matched = query ? findSources(sourcesForDomain(sourcePool(),domain),query) : sources();
+      const manual = sources().filter(item => matched.some(entry => item.id === entry.id));
+      const ordered = intent === 'ai' && !session.contextDirty ? [...manual,...matched.filter(item => !manual.includes(item))] : matched;
+      const ids = ordered.slice(0,2).map(item => item.id);
+      if (ids.join() !== session.sourceIds.join() || session.contextDirty) {
+        invalidate({draft:true});
+        if (ids.join() !== session.sourceIds.join()) { session.selected = ''; session.reason = ''; }
+      }
+      Object.assign(session,{query,scope,study,period,sourceIds:ids,contextDirty:false,formError:'',inspected:false,
+        primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence'});
+      if (session.recipient && !session.draft) session.draft = makeDraft();
+      if (intent === 'ai') analyze();
+      else {
+        render('tab-evidence');
+        scrollTarget(document.getElementById('quick-proof') || document.getElementById('claim-panel'));
+      }
+      break;
+    }
+    case 'compare': {
+      const a = values.get('a');
+      const b = values.get('b');
+      if (!a || !b || a === b) { toast('Pilih dua sumber yang berbeda.'); return; }
+      if ([a,b].join() !== session.sourceIds.join()) {
+        const result = session.aiResult;
+        invalidate({draft:true});
+        session.aiResult = result;
+        Object.assign(session,{sourceIds:[a,b],primary:a,selected:'',reason:'',started:true});
+        if (session.recipient) session.draft = makeDraft();
+      }
+      render('tab-compare');
+      break;
+    }
+    case 'choice':
+      if (!values.get('selected')) { toast('Pilih sumber atau pilih “Belum bisa memilih”.'); return; }
+      saveChoice(form);
+      render('tab-compare');
+      toast('Pilihan disimpan di Catatan Pemeriksaan.');
+      break;
+    case 'cms-role': {
+      editRole({action:'grant',email:values.get('email'),role:values.get('role')});
+      break;
+    }
+    case 'received': {
+      session.received = {answer:values.get('answer').trim(),source:values.get('source').trim(),date:values.get('date')};
+      render();
+      toast('Jawaban disimpan di Catatan Pemeriksaan.');
+      break;
+    }
+    case 'cms-import': {
+      const id = values.get('sourceId');
+      if (!id) { form.elements.sourceId.focus(); toast('Pilih satu rujukan untuk direvisi.'); return; }
+      cmsMutation({action:'import',id});
+      break;
+    }
+    case 'cms': {
+      const value = Object.fromEntries(values);
+      value.indexed = values.has('indexed');
+      cms.edit.data = value;
+      cmsMutation({action:'save',id:cms.edit.source_id,revision:cms.edit.revision,data:value});
+      break;
+    }
+  }
+});
+
+document.addEventListener('input', event => {
+  const input = event.target;
+  if (input.closest('[data-form="claim"]') && ['query','scope','study','period'].includes(input.name)) {
+    session[input.name] = input.value;
+    session.contextDirty = true;
+    const wasLoading = session.aiLoading;
+    invalidate({draft:true,web:true});
+    const field = document.querySelector('#query');
+    field.removeAttribute('aria-invalid');
+    field.setAttribute('aria-describedby','query-hint');
+    document.querySelector('#claim-form-error')?.remove();
+    if (wasLoading) {
+      render();
+      const replacement = document.querySelector(`[data-form="claim"] [name="${input.name}"]`);
+      replacement?.focus({preventScroll:true});
+      replacement?.setSelectionRange(input.selectionStart,input.selectionEnd);
+      return;
+    }
+    const edited = document.querySelector('#draft-preview');
+    if (edited) {
+      session.draft = makeDraft();
+      for (const [name] of messageFields) document.querySelector('#draft-' + name).value = session.draftFields?.[name] || '';
+      edited.textContent = session.draft;
+      const review = document.querySelector('#reviewed');
+      review.checked = false;
+      review.disabled = !session.draft;
+      document.querySelector('#copy').disabled = true;
+      document.querySelector('#claim-panel [role="status"]')?.remove();
+    }
+    const section = document.querySelector('#claim-panel');
+    section?.querySelector('#ai-outcome')?.remove();
+    section?.querySelector('.internet-panel')?.remove();
+    const notePanel = document.querySelector('.claim-side');
+    if (notePanel) notePanel.outerHTML = claimNote();
+  }
+  if (input.dataset.input === 'comparison-reason') {
+    session.reason = input.value;
+    document.querySelector('.claim-side').outerHTML = claimNote();
+  }
+  if (input.dataset.input === 'draft-field') {
+    if (!session.draftFields) session.draft = makeDraft();
+    if (!session.draftFields) return;
+    session.draftFields[input.dataset.field] = input.value;
+    session.draft = composeDraft();
+    session.reviewed = false;
+    session.confirmMessage = '';
+    document.querySelector('#draft-preview').textContent = session.draft || 'Isi pertanyaan untuk menampilkan pratinjau.';
+    const review = document.querySelector('#reviewed');
+    review.checked = false;
+    review.disabled = !session.draft;
+    document.querySelector('#copy').disabled = true;
+    document.querySelector('#claim-panel [role="status"]')?.remove();
+    document.querySelector('.claim-side').outerHTML = claimNote();
+  }
+});
+
+document.addEventListener('change', event => {
+  const input = event.target;
+  if (input.name === 'selected' && input.closest('[data-form="choice"]')) {
+    saveChoice(input.closest('form'));
+    document.querySelector('.claim-side').outerHTML = claimNote();
+    return;
+  }
+  switch (input.dataset.change) {
+    case 'domain':
+      session.domain = input.value;
+      invalidate({draft:true,web:true});
+      Object.assign(session,{scope:'',study:'',period:'',sourceIds:[],primary:'',selected:'',reason:'',recipient:'',started:false,active:'evidence',contextDirty:true,inspected:false});
+      render();
+      document.querySelector('[data-change="domain"]:checked')?.focus({preventScroll:true});
+      break;
+    case 'internet':
+      session.internet = input.checked;
+      break;
+    case 'consent':
+      session.consent = input.checked;
+      if (session.formError && input.checked) {
+        session.formError = '';
+        render('ai-consent');
+      }
+      break;
+    case 'primary':
+      if (session.primary === input.value) return;
+      session.primary = input.value;
+      session.inspected = true;
+      render('source-evidence-title');
+      break;
+    case 'recipient':
+      session.recipient = input.value;
+      session.draft = makeDraft();
+      session.reviewed = false;
+      session.confirmMessage = '';
+      render('recipient');
+      break;
+    case 'review':
+      session.reviewed = input.checked && Boolean(session.draft.trim());
+      session.confirmMessage = '';
+      render('reviewed');
+      break;
+  }
+});
+
+window.addEventListener('pageshow',()=>document.getElementById('auth-launch-wait')?.remove());
+window.addEventListener('popstate',()=>{
+  if (route().path !== '/masuk/lanjut') Object.assign(entryFlow,{request:'',error:''});
+  render();
+  app.focus({preventScroll:true});
+});
+catalogueReady = refreshData(AbortSignal.timeout(8000)).catch(()=>{
+  cms.error = 'Pengelolaan konten sedang tidak tersedia.';
+  data.authProvider = 'unavailable';
+}).then(()=>{
+  if (route().path!=='/masuk/lanjut') render();
+});
+if (route().path!=='/kelola') render();
