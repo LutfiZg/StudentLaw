@@ -57,7 +57,6 @@ mobileNavigation.innerHTML = '<span class="mobile-lens" aria-hidden="true"></spa
 const mobileLinks = [...mobileNavigation.querySelectorAll('a')];
 const sessionPath = '/telusur-claim';
 const tabs = {evidence:'Dasar informasi', compare:'Banding konteks', confirm:'Bantuan konfirmasi'};
-const tabShorts = {evidence:'Dasar', compare:'Banding', confirm:'Konfirmasi'};
 const mobileBackBar = (href, label) => `<div class="mobile-back-bar"><a class="mobile-back-pill" href="${href}">${icon('right')}<span>${esc(label)}</span></a></div>`;
 const searchHref = q => `/cari?q=${encodeURIComponent(q)}`;
 const detailHref = item => `/informasi/${item.id}`;
@@ -83,16 +82,13 @@ let footerContent = '';
 const entryFlow = {request:'',error:''};
 let renderedPath = '';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const narrowComparison = matchMedia('(max-width: 680px)');
 let toastTimer;
 let runId = 0;
 let session = createSession();
 const scrollMemory = new Map();
 let historyCursor = typeof history.state?.cursor === 'number' ? history.state.cursor : 0;
-let activeViewTransition = null;
-let revealObserver = null;
-let pressingElement = null;
-let pressOrigin = null;
-let scrollTicking = false;
+history.scrollRestoration = 'manual';
 
 if (!history.state || typeof history.state.cursor !== 'number') {
   history.replaceState({cursor: historyCursor}, '', location.href);
@@ -124,61 +120,8 @@ function routeDepth(path) {
   return 1;
 }
 
-function withViewTransition(direction, updateDom) {
-  if (reduceMotion.matches || typeof document.startViewTransition !== 'function') {
-    updateDom();
-    return;
-  }
-  activeViewTransition?.skipTransition?.();
-  document.documentElement.dataset.navDir = direction;
-  try {
-    const transition = document.startViewTransition(() => {
-      updateDom();
-    });
-    activeViewTransition = transition;
-    transition.finished.finally(() => {
-      if (activeViewTransition === transition) activeViewTransition = null;
-      delete document.documentElement.dataset.navDir;
-    }).catch(() => {});
-  } catch {
-    delete document.documentElement.dataset.navDir;
-    updateDom();
-  }
-}
-
-function autoSizeTextareas(scope = app) {
-  for (const area of scope.querySelectorAll('textarea')) {
-    area.style.height = 'auto';
-    const next = Math.min(320, Math.max(area.classList.contains('confirm-draft') ? 210 : 68, area.scrollHeight + 2));
-    area.style.height = `${next}px`;
-  }
-}
-
-function observeReveals() {
-  revealObserver?.disconnect();
-  const candidates = app.querySelectorAll('.quick, .article-card, .list-item, .catalogue-row, .service-card, .kt-claim, .claim-promo');
-  if (!candidates.length || reduceMotion.matches || typeof IntersectionObserver !== 'function') return;
-  const foldLimit = window.innerHeight * 0.96;
-  let stagger = 0;
-  const pending = [];
-  for (const el of candidates) {
-    const rect = el.getBoundingClientRect();
-    if (rect.top > foldLimit) {
-      el.dataset.reveal = 'pending';
-      el.style.setProperty('--reveal-delay', `${Math.min(stagger * 40, 140)}ms`);
-      stagger += 1;
-      pending.push(el);
-    }
-  }
-  if (!pending.length) return;
-  revealObserver = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.dataset.reveal = 'done';
-      revealObserver.unobserve(entry.target);
-    }
-  }, {threshold:0.06, rootMargin:'0px 0px -18px 0px'});
-  for (const el of pending) revealObserver.observe(el);
+function motionTarget() {
+  return app.querySelector('.page-head, .hero > :first-child, .claim-banner, .entry-wait');
 }
 
 function focusRoute(focus = true) {
@@ -200,12 +143,9 @@ function nav(to,replace = false,focus = true) {
   if (toPath !== '/masuk/lanjut') Object.assign(entryFlow,{request:'',error:''});
   const samePath = fromPath === toPath;
   const direction = routeDepth(toPath) > routeDepth(fromPath) ? 'forward' : routeDepth(toPath) < routeDepth(fromPath) ? 'back' : 'tab';
-  const apply = () => {
-    render();
-    if (focus && to !== current) focusRoute();
-  };
-  if (!samePath && to !== current) withViewTransition(direction, apply);
-  else apply();
+  render();
+  if (focus && to !== current) focusRoute();
+  if (!samePath && !location.hash) movePanel(motionTarget(),direction);
 }
 
 function activeDestination(path) {
@@ -224,12 +164,13 @@ function updateMobileNavigation(path,onEntrance) {
   });
 }
 
-function movePanel(panel,entering = false) {
-  if (!panel || reduceMotion.matches || !panel.animate) return;
+function movePanel(panel,direction = 'tab') {
+  if (!panel?.animate || reduceMotion.matches) return;
+  const offset = direction === 'forward' ? '10px 3px' : direction === 'back' ? '-10px 3px' : '0px 6px';
   panel.animate([
-    {opacity:entering ? .82 : .73,transform:`translateY(${entering ? 5 : 3}px)`},
-    {opacity:1,transform:'translateY(0)'}
-  ],{duration:entering ? 210 : 170,easing:'cubic-bezier(.2,.78,.22,1)'});
+    {opacity:.7,translate:offset},
+    {opacity:1,translate:'0px 0px'}
+  ],{duration:220,easing:'cubic-bezier(.2,.72,.2,1)'});
 }
 
 async function enterPortal() {
@@ -336,9 +277,6 @@ function render(focusId = '') {
   }
   document.title = `${title} — StudentLaw`;
   app.removeAttribute('aria-busy');
-  autoSizeTextareas();
-  observeReveals();
-  if (entering && !onEntrance && !location.hash && typeof document.startViewTransition !== 'function') movePanel(app.querySelector('.page-head, .hero, .claim-banner'),true);
   if (focusId) document.getElementById(focusId)?.focus({preventScroll:true});
 }
 
@@ -539,19 +477,19 @@ function startTopic(index) {
   if (!topic) return;
   invalidate();
   const active = topic.compare ? 'compare' : 'evidence';
-  const sourceIds = [topic.source,topic.compare].filter(Boolean);
+  const cuti = topic.source === 'pedoman-cuti-2026';
+  const sourceIds = cuti ? ['pengumuman-cuti-2025',topic.source] : [topic.source,topic.compare].filter(Boolean);
   session = {...createSession(),query:topic.query,domain:topic.domain || 'auto',sourceIds,primary:topic.source,started:true,active,
-    scope:topic.source === 'pedoman-cuti-2026' ? 'Fakultas Informatika' : '',study:topic.source === 'pedoman-cuti-2026' ? 'S1 semester pertama' : ''};
+    scope:cuti ? 'Fakultas Informatika' : '',study:cuti ? 'S1 semester pertama' : '',period:cuti ? 'Ganjil 2026/2027' : ''};
   nav(sessionPath);
+  focusClaimPanel();
 }
 
 function inspectSource(id) {
   if (!sources().some(item=>item.id===id)) return;
   session.primary = id;
   session.inspected = true;
-  session.active = 'evidence';
-  render('source-evidence-title');
-  scrollTarget(document.querySelector('#source-evidence-title'));
+  setTab('evidence',true);
 }
 
 function openSource(id) {
@@ -578,7 +516,7 @@ function mobileNoteSummary() {
 }
 
 function mobileNoteBarMarkup() {
-  return `<div class="mobile-note-bar" id="mobile-note-bar"><div><strong>Catatan Pemeriksaan</strong><small>${esc(mobileNoteSummary())}</small></div><button type="button" class="btn btn-secondary" data-action="open-note-sheet">${icon('note')} Lihat</button></div>`;
+  return `<button type="button" id="mobile-note-bar" class="mobile-note-bar btn btn-secondary" data-action="open-note-sheet" aria-label="Catatan Pemeriksaan" aria-describedby="mobile-note-status" aria-haspopup="dialog" title="Catatan Pemeriksaan">${icon('note')}<span class="visually-hidden" id="mobile-note-status">${esc(mobileNoteSummary())}</span></button>`;
 }
 
 function claim() {
@@ -594,14 +532,15 @@ function claim() {
 
   return `<div class="wrap page claim-page">
     <header class="claim-banner"><div class="heading-inline">${iBlock('spark')}<div><h1>Telusur Claim</h1><p>Periksa klaim kampus atau pertanyaan hukum Indonesia dengan rujukan yang bisa kamu buka.</p></div></div></header>
-    ${mobileNoteBarMarkup()}
-    <div class="claim-layout"><div>
+    <div class="claim-layout"><div class="claim-workspace">
+      ${session.started ? `<details class="note-details claim-composer"${session.formError?' open':''}><summary><span><span class="composer-label">Pertanyaan dan konteks</span><strong>${esc(session.query || currentSource()?.title || 'Pemeriksaan sumber')}</strong>${needsContext ? `<small>${[session.scope,session.period,session.study].filter(Boolean).map(esc).join(' · ')}</small>`:''}</span></summary>`:''}
       <form class="surface stack claim-entry" data-form="claim" novalidate>
         ${session.formError ? `<div class="callout amber small" id="claim-form-error" role="alert" tabindex="-1">${esc(session.formError)}</div>` : ''}
         <fieldset class="claim-scopes"><legend>Cakupan pertanyaan</legend><div>${Object.entries(scopeLabels).map(([key,label])=>`<label class="scope-option"><input type="radio" name="domain" value="${key}" data-change="domain"${key===session.domain?' checked':''}><span>${label}</span></label>`).join('')}</div></fieldset>
-        <label class="field"><span>Pertanyaan atau klaim</span><textarea name="query" id="query" maxlength="600" aria-describedby="query-hint${session.formError?' claim-form-error':''}" ${session.formError?'aria-invalid="true"':''} placeholder="${law?'Contoh: Apakah barang rusak dari marketplace boleh ditukar?':'Contoh: Apakah mahasiswa semester pertama boleh mengajukan cuti?'}">${esc(session.query)}</textarea>
-        <small id="query-hint">Tulis tanpa nama, NIM, nomor kontak, atau keterangan pribadi.</small></label>
-        ${!session.started ? `<div class="suggested suggested-checks"><span>Contoh</span>${suggested.map(topic=>`<button type="button" class="chip" data-action="topic" data-index="${topic.index}">${esc(topic.label)}</button>`).join('')}</div>` : ''}
+        <div class="field"><label for="query">Pertanyaan atau klaim</label><textarea name="query" id="query" maxlength="600" aria-describedby="query-hint${session.formError?' claim-form-error':''}" ${session.formError?'aria-invalid="true"':''} placeholder="${law?'Contoh: Apakah barang rusak dari marketplace boleh ditukar?':'Contoh: Apakah mahasiswa semester pertama boleh mengajukan cuti?'}">${esc(session.query)}</textarea>
+        <small id="query-hint">Tulis tanpa nama, NIM, nomor kontak, atau keterangan pribadi.</small></div>
+        ${!session.started ? `<div class="suggested suggested-checks"><span>Contoh</span>${suggested.slice(0,3).map(topic=>`<button type="button" class="chip" data-action="topic" data-index="${topic.index}">${esc(topic.label)}</button>`).join('')}</div>
+          ${suggested.length>3 ? `<details class="note-details claim-examples"><summary>Contoh lainnya</summary><div class="suggested suggested-checks">${suggested.slice(3).map(topic=>`<button type="button" class="chip" data-action="topic" data-index="${topic.index}">${esc(topic.label)}</button>`).join('')}</div></details>`:''}` : ''}
         <details class="note-details claim-context"${needsContext?' open':''}><summary>${law?'Konteks kejadian':'Konteks pertanyaan'} <span class="meta">Opsional</span></summary>
           <div class="form-row"><label class="field"><span>${law?'Wilayah atau yurisdiksi':'Fakultas atau cakupan'}</span><input name="scope" maxlength="100" placeholder="${law?'Contoh: Indonesia, Jawa Barat':'Contoh: Fakultas Informatika'}" value="${esc(session.scope)}"></label>
           <label class="field"><span>${law?'Tanggal atau waktu kejadian':'Periode akademik atau waktu kejadian'}</span><input name="period" maxlength="40" placeholder="${law?'Contoh: November 2026':'Contoh: Ganjil 2026/2027'}" value="${esc(session.period)}"></label>
@@ -611,11 +550,14 @@ function claim() {
         <div class="actions">
           ${data.ai ? `<button class="btn btn-primary" type="submit" name="intent" value="ai"${session.aiLoading?' disabled':''}>${icon('spark')} ${session.aiLoading?'Menganalisis…':'Analisis dengan AI'}</button>` : ''}
           <button class="btn ${data.ai?'btn-secondary':'btn-primary'}" type="submit" name="intent" value="search">${icon('search')} Cari sumber</button>
-          ${session.aiLoading?`<button class="btn btn-quiet" type="button" data-action="cancel-ai">Batalkan</button>`:''}
         </div>
       </form>
-      <div class="tabs" role="tablist" aria-label="Panel pemeriksaan" data-active="${activeTabIndex}">${Object.entries(tabs).map(([key,label]) => `<button type="button" class="tab" role="tab" id="tab-${key}" aria-label="${esc(label)}" aria-selected="${session.active === key}" tabindex="${session.active === key ? 0 : -1}" aria-controls="claim-panel" data-action="tab" data-tab="${key}"><span class="tab-long">${label}</span><span class="tab-short" aria-hidden="true">${tabShorts[key]}</span></button>`).join('')}</div>
-      <section role="tabpanel" id="claim-panel" aria-labelledby="tab-${session.active}">${panel()}</section>
+      ${session.started ? '</details>' : ''}
+      <div class="claim-tools">
+        <div class="tabs" role="tablist" aria-label="Panel pemeriksaan" data-active="${activeTabIndex}">${Object.entries(tabs).map(([key,label]) => `<button type="button" class="tab" role="tab" id="tab-${key}" aria-selected="${session.active === key}" tabindex="${session.active === key ? 0 : -1}" aria-controls="claim-panel" data-action="tab" data-tab="${key}">${label}</button>`).join('')}</div>
+        ${mobileNoteBarMarkup()}
+      </div>
+      <section role="tabpanel" id="claim-panel" tabindex="-1" aria-labelledby="tab-${session.active}">${panel()}</section>
     </div>${claimNote()}</div>
   </div>`;
 }
@@ -623,7 +565,7 @@ function claim() {
 function claimNoteBody() {
   const selected = sourcePool().find(item => item.id === session.selected);
   const activeSource = selected || currentSource();
-  return `<div class="surface-heading"><div class="badge-row">${badge('Sesi sementara','slim')}</div><h2>Catatan Pemeriksaan</h2></div>
+  return `<div class="surface-heading"><h2>Catatan Pemeriksaan</h2></div>
     <dl><div><dt>Pertanyaan</dt><dd>${present(session.query)}</dd></div>
     <div><dt>Konteks</dt><dd>${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ') || 'Belum diisi'}</dd></div>
     <div><dt>Rujukan</dt><dd>${sources().length ? sources().map(item=>item.origin==='internet' ? `<a class="link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>` : `<a class="link" href="${detailHref(item)}">${esc(item.title)}</a>`).join('<br>') : 'Belum dipilih'}</dd></div>
@@ -640,11 +582,24 @@ function claimNote() {
   return `<aside class="surface claim-side stack">${claimNoteBody()}</aside>`;
 }
 
+let pendingNoteSync = 0;
 function syncNotePanels() {
+  if (pendingNoteSync) return;
+  pendingNoteSync = requestAnimationFrame(() => {
+    pendingNoteSync = 0;
+    updateNotePanels();
+  });
+}
+
+function updateNotePanels() {
   const notePanel = document.querySelector('.claim-side');
-  if (notePanel) notePanel.outerHTML = claimNote();
-  const noteBar = document.getElementById('mobile-note-bar');
-  if (noteBar) noteBar.outerHTML = mobileNoteBarMarkup();
+  if (notePanel) {
+    const open = notePanel.querySelector('.note-details')?.open;
+    notePanel.innerHTML = claimNoteBody();
+    if (open) notePanel.querySelector('.note-details').open = true;
+  }
+  const noteStatus = document.getElementById('mobile-note-status');
+  if (noteStatus) noteStatus.textContent = mobileNoteSummary();
   const sheetBody = document.getElementById('note-sheet-body');
   if (sheetBody) sheetBody.innerHTML = claimNoteBody();
 }
@@ -685,7 +640,7 @@ function webPanel(result) {
 }
 
 function aiAnswer() {
-  if (session.aiLoading) return `<div class="surface ai-progress" role="status" aria-live="polite"><span class="spinner"></span><div><strong>Sedang memeriksa rujukan</strong><p class="small muted">Mencari bukti dari katalog${session.internet && data.internet?' dan situs penerbit':''}, lalu menyusun dasar informasi.</p></div></div>`;
+  if (session.aiLoading) return `<div class="surface ai-progress"><span class="spinner" aria-hidden="true"></span><div role="status"><strong>Sedang memeriksa rujukan</strong><p class="small muted">Mencari bukti dari katalog${session.internet && data.internet?' dan situs penerbit':''}, lalu menyusun dasar informasi.</p></div><button class="btn btn-quiet" type="button" data-action="cancel-ai">Batalkan</button></div>`;
   if (session.aiError) return `<div class="callout amber" id="ai-outcome" tabindex="-1" role="alert">${esc(session.aiError)}</div>`;
   const result = session.aiResult;
   if (!result) return '';
@@ -727,17 +682,21 @@ function evidence() {
   const quickProof = lead ? `<section class="surface stack quick-proof" id="quick-proof" tabindex="-1"><div><h2>Ringkasan rujukan</h2><p class="meta">${keyDetails}</p></div>${proof(lead,{url:lead.url})}</section>` : '';
   const answer = aiAnswer() + quickProof;
   const internet = session.aiResult ? webPanel(session.aiResult) : '';
-  if (!item) return `<div class="stack">${answer}${internet}${session.aiLoading || session.aiResult?'':empty(session.started ? 'Rujukan belum ditemukan' : 'Mulai dari pertanyaan atau sumber',
-    session.started ? 'Coba ubah kata kunci, pilih dokumen, atau buka direktori untuk menghubungi unit terkait.' : 'Masukkan pertanyaan atau buka satu dokumen dari portal.',
-    `<div class="actions centered"><a href="/informasi" class="btn btn-secondary">Jelajahi sumber</a>${session.started ? '<a href="/layanan" class="btn btn-secondary">Lihat direktori</a>' : ''}</div>`, 'file')}</div>`;
+  if (!item) return `<div class="stack">${answer}${internet}${session.aiLoading || session.aiResult ? '' : session.started ?
+    `<article class="surface stack">${stateBadge('absent')}<h2>Hasil penelusuran</h2><p>Katalog belum menemukan rujukan untuk pertanyaan ini.</p>
+      <section class="callout amber kt-missing">${stateBadge('unresolved')}<h3>Informasi yang belum jelas</h3><p>Cakupan, waktu berlaku, atau prosedur yang menjawab pertanyaan masih perlu diperiksa.</p></section>
+      <div class="actions"><a href="/informasi" class="btn btn-secondary">Cari lagi di katalog</a><button type="button" class="btn btn-secondary" data-action="tab" data-tab="confirm">Susun pertanyaan dari catatan</button></div></article>` :
+    empty('Mulai dari pertanyaan atau sumber','Masukkan pertanyaan atau buka satu dokumen dari portal.',
+      '<a href="/informasi" class="btn btn-secondary">Jelajahi sumber</a>', 'file')}</div>`;
   const entries = sourceEvidence(item);
   const source = `<article class="surface stack source-inspection"><div><div class="badge-row">${stateBadge(entries.length?'available':'unreadable')}${badge(evidenceOrigin(item.origin || data.origin),'gray')}</div>
     <h2 id="source-evidence-title" tabindex="-1">${esc(item.title)}</h2><p class="muted">${esc(item.publisher)} · ${present(item.scope)}</p></div>
     ${sources().length > 1 ? `<label class="field"><span>Rujukan yang diperiksa</span><select data-change="primary">${sources().map(row => `<option value="${esc(row.id)}"${row.id === item.id ? ' selected' : ''}>${esc(row.title)}</option>`).join('')}</select></label>` : ''}
     <div><h3>Ringkasan sumber</h3><p>${esc(item.summary || item.description || 'Periksa cuplikan serta publikasi asal.')}</p></div>
     ${item.requirement ? `<div><h3>Syarat yang disebut</h3><p>${esc(item.requirement)}</p></div>` : ''}
-    ${entries.map(entry => `<details class="ai-source"><summary>${esc(entry.location)}</summary>${sourceDetails({...entry,origin:item.origin || data.origin},item)}</details>`).join('')}
     ${item.gap ? `<div class="callout amber">${stateBadge('unresolved')}<p>${esc(item.gap)}</p></div>` : ''}
+    <div class="date-pair"><div><span>Terbit publikasi</span><strong>${dateLabel(item.published)}</strong></div><div><span>Mulai berlaku aturan</span><strong>${dateLabel(item.effective)}</strong></div></div>
+    ${entries.map(entry => `<details class="ai-source"><summary>${esc(entry.location)}</summary>${sourceDetails({...entry,origin:item.origin || data.origin},item)}</details>`).join('')}
     <div class="actions">${sourceLink(item)}${item.guideUrl ? external(item.guideUrl,'Baca versi web') : ''}
     ${item.gap?'<button class="btn btn-secondary" type="button" data-action="tab" data-tab="confirm">Susun pertanyaan dari catatan</button>':''}
     ${sources().length>1?`<button class="btn btn-secondary" type="button" data-action="tab" data-tab="compare">Kembali ke Banding Konteks</button>`:''}</div>
@@ -750,6 +709,7 @@ function contextMatch(value, context, period = false) {
   const a = value.toLowerCase();
   const b = context.toLowerCase();
   if (period) {
+    if (/^(pedoman|publikasi)\b/.test(a)) return 'Perlu dicocokkan';
     const yearA = a.match(/\d{4}(?:\/\d{4})?/);
     const yearB = b.match(/\d{4}(?:\/\d{4})?/);
     if (!yearA || !yearB) return '';
@@ -786,21 +746,23 @@ function compare() {
   }).join('')}</div>`;
   const sourceLabel = (item,index) => `<div class="source-card"><div class="badge-row">${badge('Sumber ' + index)}${badge(evidenceOrigin(item.origin || data.origin),item.origin==='internet'?'amber':'gray')}</div><h3>${esc(item.title)}</h3>
     <div class="actions"><button class="btn btn-secondary" type="button" data-action="inspect" data-id="${esc(item.id)}">Periksa bukti ${index}</button>${sourceLink(item,'Buka sumber ' + index)}</div></div>`;
+  const selectSources = `<form class="stack" data-form="compare"><div class="form-row"><label class="field"><span>Sumber A</span><select name="a">${options(a?.id,b?.id)}</select></label><label class="field"><span>Sumber B</span><select name="b">${options(b?.id,a?.id)}</select></label></div>
+    <button type="submit" class="btn btn-secondary">Bandingkan</button></form>`;
   return `<article class="surface stack"><div><h2>Banding konteks</h2><p class="muted">Cocokkan fakultas, periode, semester studi, dan pihak layanan sebelum menentukan rujukan.</p>
     ${[session.scope,session.study,session.period].some(Boolean)?`<p class="meta">Konteksmu · ${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ')}</p>`:''}</div>
-    <form class="stack" data-form="compare"><div class="form-row"><label class="field"><span>Sumber A</span><select name="a">${options(a?.id,b?.id)}</select></label><label class="field"><span>Sumber B</span><select name="b">${options(b?.id,a?.id)}</select></label></div>
-    <button type="submit" class="btn btn-secondary">Bandingkan</button></form>
-    ${a && b ? `<div class="form-row compare-sources">${sourceLabel(a,'A')}${sourceLabel(b,'B')}</div>
-      <div class="comparison" role="table" aria-label="Perbandingan konteks">
-        <div class="compare-row compare-head" role="row"><strong role="columnheader">Aspek</strong><strong role="columnheader">Sumber A</strong><strong role="columnheader">Sumber B</strong></div>
-        ${rows.map(row).join('')}</div>
+    ${a && b ? `<div class="comparison" role="table" aria-label="Perbandingan konteks">
+        <div class="compare-row compare-head" role="row"><strong role="columnheader">Aspek</strong><strong role="columnheader"><span>Sumber A</span>${esc(a.title)}</strong><strong role="columnheader"><span>Sumber B</span>${esc(b.title)}</strong></div>
+        <div role="rowgroup">${rows.slice(0,2).map(row).join('')}</div></div>
+      <details class="note-details compare-more"${narrowComparison.matches ? '' : ' open'}><summary>Semester studi dan pihak layanan</summary><div class="comparison comparison-secondary" role="table" aria-label="Semester studi dan pihak layanan">${rows.slice(2).map(row).join('')}</div></details>
       <details class="note-details"><summary>Lihat aspek lainnya</summary><div class="comparison comparison-secondary" role="table" aria-label="Rincian sumber">${other.map(row).join('')}</div></details>
+      <div class="form-row compare-sources">${sourceLabel(a,'A')}${sourceLabel(b,'B')}</div>
       ${a.authority!==b.authority ? note('Periksa fungsi masing-masing publikasi, cakupan, dan tanggal. Tanggal terbit atau nama lembaga saja belum menunjukkan sumber yang sesuai.') : ''}
       ${session.aiResult?.missingInformation?.length?`<div class="callout amber">${stateBadge('unresolved')}<p>${esc(session.aiResult.missingInformation[0].description)}</p></div>`:''}
       <form class="stack" data-form="choice"><fieldset class="choice-set"><legend>Sumber yang lebih sesuai dengan situasimu</legend><div class="choices">${[[a.id,'Sumber A'],[b.id,'Sumber B'],['undecided','Belum bisa memilih']].map(([value,label])=>`<label class="choice"><input type="radio" name="selected" value="${esc(value)}"${session.selected===value?' checked':''}>${label}</label>`).join('')}</div></fieldset>
         <label class="field"><span>Alasan pilihan <small>(opsional)</small></span><textarea name="reason" data-input="comparison-reason" maxlength="250" placeholder="Misalnya periode dan cakupannya sesuai">${esc(session.reason)}</textarea></label>
-        <div class="actions"><button class="btn btn-primary" type="submit">Simpan pilihan</button><button class="btn btn-secondary" type="button" data-action="compare-confirm">Susun pertanyaan dari catatan</button></div></form>` :
-        note('Pilih dua sumber untuk menampilkan perbandingan.')}
+        <div class="actions"><button class="btn btn-primary" type="submit">Simpan pilihan</button><button class="btn btn-secondary" type="button" data-action="compare-confirm">Susun pertanyaan dari catatan</button></div></form>
+        <details class="note-details"><summary>Ganti sumber yang dibandingkan</summary>${selectSources}</details>` :
+        selectSources + note('Pilih dua sumber untuk menampilkan perbandingan.')}
     </article>`;
 }
 
@@ -855,7 +817,7 @@ function confirm() {
     ${options.map(item=>`<option value="${esc(item.id)}"${item.id===recipient?.id?' selected':''}>${esc(item.name)}</option>`).join('')}</select></label>
     ${recipient ? `<div class="source-card"><h3>${esc(recipient.name)}</h3><p class="small">${esc(recipient.description)}</p><p class="meta">${esc(recipient.scope)} · Kanal diperiksa ${dateLabel(recipient.checked)}</p>${external(recipient.url,'Buka kanal layanan')}</div>
       <section class="stack draft-fields"><h3>Susun pesan</h3><div class="field"><span>Kepada</span><p>${esc(recipient.name)}</p></div>
-      ${messageFields.map(([key,label])=>`<label class="field"><span>${label}</span><textarea id="draft-${key}" data-input="draft-field" data-field="${key}" maxlength="${key==='question'?600:450}">${esc(session.draftFields?.[key])}</textarea></label>`).join('')}
+      ${messageFields.map(([key,label])=>`<div class="field"><label for="draft-${key}">${label}</label><textarea id="draft-${key}" data-input="draft-field" data-field="${key}" maxlength="${key==='question'?600:450}">${esc(session.draftFields?.[key])}</textarea></div>`).join('')}
       <button class="btn btn-secondary" type="button" data-action="generate">Isi ulang dari catatan</button></section>
       <section class="draft-preview stack"><h3>Pratinjau pesan</h3><p id="draft-preview">${esc(session.draft || 'Isi pertanyaan untuk menampilkan pratinjau.')}</p>
       <label class="checkline"><input type="checkbox" id="reviewed" data-change="review"${session.reviewed?' checked':''}${session.draft.trim()?'':' disabled'}><span>Saya sudah meninjau penerima, konteks, dan isi pesan.</span></label>
@@ -1021,24 +983,37 @@ function showCmsPreview(row) {
   body.showModal();
 }
 
-function setTab(tab, focus = true) {
+function updateClaimPanel(focusId = '') {
+  const panel = document.getElementById('claim-panel');
+  if (!panel) return;
+  panel.setAttribute('aria-labelledby','tab-' + session.active);
+  panel.innerHTML = {evidence,compare,confirm}[session.active]();
+  if (focusId) document.getElementById(focusId)?.focus({preventScroll:true});
+}
+
+function focusClaimPanel() {
+  const panel = document.getElementById('claim-panel');
+  panel?.focus({preventScroll:true});
+  scrollTarget(panel,'start');
+}
+
+function setTab(tab, fromPanel = false) {
   if (!Object.hasOwn(tabs,tab) || tab===session.active) return;
   session.active = tab;
   if (tab !== 'evidence') session.inspected = false;
   const panel = document.getElementById('claim-panel');
-  if (!panel) { render(focus ? `tab-${tab}` : ''); return; }
+  if (!panel) return;
   const tabBar = document.querySelector('.tabs[role="tablist"]');
   if (tabBar) tabBar.dataset.active = String(Math.max(0, Object.keys(tabs).indexOf(tab)));
-  for (const tabButton of document.querySelectorAll('[role="tab"][data-tab]')) {
+  for (const tabButton of tabBar.querySelectorAll('[role="tab"]')) {
     const active = tabButton.dataset.tab===tab;
     tabButton.setAttribute('aria-selected',String(active));
     tabButton.tabIndex = active ? 0 : -1;
   }
-  panel.setAttribute('aria-labelledby','tab-' + tab);
-  panel.innerHTML = {evidence,compare,confirm}[tab]();
-  autoSizeTextareas(panel);
-  movePanel(panel.firstElementChild);
-  if (focus) document.getElementById('tab-' + tab)?.focus({preventScroll:true});
+  updateClaimPanel(fromPanel ? '' : 'tab-' + tab);
+  movePanel(panel.querySelector('h2'));
+  if (fromPanel) focusClaimPanel();
+  else if (panel.getBoundingClientRect().top < tabBar.getBoundingClientRect().bottom) scrollTarget(panel,'start');
 }
 
 function saveChoice(form) {
@@ -1062,6 +1037,7 @@ async function analyze() {
     sourceIds:session.sourceIds,consent:true,internet:session.internet && data.internet};
   Object.assign(session,{aiLoading:true,aiError:'',aiResult:null,reviewed:false,confirmMessage:'',inspected:false});
   render('tab-evidence');
+  scrollTarget(document.getElementById('claim-panel'),'nearest');
   try {
     const output = await api('/api/analyze',payload,aiController.signal);
     if (id === runId) {
@@ -1078,8 +1054,16 @@ async function analyze() {
     if (id === runId) {
       session.aiLoading = false;
       if (route().path === sessionPath) {
-        render(session.active === 'evidence' ? 'ai-outcome' : '');
-        scrollTarget(document.querySelector('#ai-outcome'));
+        const wasWaiting = document.activeElement?.id === 'tab-evidence' || document.activeElement?.dataset.action === 'cancel-ai';
+        if (session.active === 'evidence' || !document.activeElement?.closest('#claim-panel')) {
+          updateClaimPanel(wasWaiting && session.active === 'evidence' ? 'ai-outcome' : '');
+        }
+        const button = document.querySelector('[data-form="claim"] button[value="ai"]');
+        if (button) {
+          button.disabled = false;
+          button.lastChild.textContent = ' Analisis dengan AI';
+        }
+        syncNotePanels();
       }
     }
   }
@@ -1099,7 +1083,7 @@ async function copyDraft() {
     await navigator.clipboard.writeText(text);
     if (session !== current || session.draft !== text) return;
     session.confirmMessage = 'Pesan disalin. Sampaikan melalui kanal unit yang sesuai.';
-    render('copy');
+    updateClaimPanel('copy');
     toast(session.confirmMessage);
   } catch {
     const preview = document.querySelector('#draft-preview');
@@ -1118,7 +1102,8 @@ function showNoteSheet() {
   const dialog = document.createElement('dialog');
   dialog.id = 'note-sheet';
   dialog.className = 'note-sheet stack';
-  dialog.innerHTML = `<div class="sheet-handle" aria-hidden="true"></div><div class="stack" id="note-sheet-body">${claimNoteBody()}</div><form method="dialog"><button class="btn btn-secondary" style="width:100%">Tutup</button></form>`;
+  dialog.setAttribute('aria-label','Catatan Pemeriksaan');
+  dialog.innerHTML = `<div class="sheet-handle" aria-hidden="true"></div><div class="stack" id="note-sheet-body">${claimNoteBody()}</div><form method="dialog"><button class="btn btn-secondary" autofocus>Tutup catatan</button></form>`;
   document.body.append(dialog);
   dialog.addEventListener('click', event => {
     if (event.target === dialog) dialog.close();
@@ -1127,74 +1112,14 @@ function showNoteSheet() {
   dialog.showModal();
 }
 
-function animateDetails(summary) {
-  const details = summary.parentElement;
-  if (!details || details.tagName !== 'DETAILS' || reduceMotion.matches || !details.animate) return false;
-  details._anim?.cancel();
-  details.style.overflow = 'hidden';
-  if (!details.open) {
-    const startHeight = details.offsetHeight;
-    details.open = true;
-    const endHeight = details.scrollHeight;
-    const anim = details.animate([{height:`${startHeight}px`},{height:`${endHeight}px`}],{duration:260,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
-    details._anim = anim;
-    anim.onfinish = anim.oncancel = () => {
-      if (details._anim === anim) details._anim = null;
-      details.style.overflow = '';
-    };
-  } else {
-    const startHeight = details.offsetHeight;
-    details.open = false;
-    const endHeight = details.offsetHeight;
-    details.open = true;
-    const anim = details.animate([{height:`${startHeight}px`},{height:`${endHeight}px`}],{duration:210,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
-    details._anim = anim;
-    anim.onfinish = () => {
-      details._anim = null;
-      details.open = false;
-      details.style.overflow = '';
-    };
-    anim.oncancel = () => {
-      if (details._anim === anim) details._anim = null;
-      details.style.overflow = '';
-    };
-  }
-  return true;
-}
-
-function clearPress() {
-  if (pressingElement) pressingElement.classList.remove('is-pressing');
-  pressingElement = null;
-  pressOrigin = null;
-}
-
-document.addEventListener('touchstart', () => {}, {passive:true});
-document.addEventListener('pointerdown', event => {
-  if (event.button && event.button !== 0) return;
-  const target = event.target.closest('.btn, .icon-btn, .quick, .role-option, .article-card, .welcome-feature, .pill, .chip, .tab, .scope-option span, .list-item, .glass-tab, .mobile-back-pill, .citation-chip, summary');
-  if (!target || target.disabled) return;
-  clearPress();
-  pressingElement = target;
-  pressOrigin = {x:event.clientX, y:event.clientY};
-  target.classList.add('is-pressing');
-}, {passive:true});
-
-document.addEventListener('pointermove', event => {
-  if (!pressingElement || !pressOrigin) return;
-  if (Math.hypot(event.clientX - pressOrigin.x, event.clientY - pressOrigin.y) > 8) clearPress();
-}, {passive:true});
-document.addEventListener('pointerup', clearPress, {passive:true});
-document.addEventListener('pointercancel', clearPress, {passive:true});
-
 window.addEventListener('scroll', () => {
-  clearPress();
-  if (scrollTicking) return;
-  scrollTicking = true;
-  requestAnimationFrame(() => {
-    scrollTicking = false;
-    document.body.classList.toggle('is-scrolled', window.scrollY > 8);
-  });
+  document.body.classList.toggle('is-scrolled', window.scrollY > 8);
 }, {passive:true});
+
+window.visualViewport?.addEventListener('resize', () => {
+  const keyboard = visualViewport.scale === 1 && window.innerHeight - visualViewport.height > 120;
+  document.body.classList.toggle('has-keyboard',keyboard);
+});
 
 document.addEventListener('click', event => {
   const control = event.target.closest('[data-action]');
@@ -1255,7 +1180,7 @@ document.addEventListener('click', event => {
           session.primary = next[0];
           session.draft = session.recipient ? makeDraft() : '';
         }
-        setTab('compare');
+        setTab('compare',true);
         break;
       }
       case 'web-review': {
@@ -1276,16 +1201,17 @@ document.addEventListener('click', event => {
         render('query');
         toast('Catatan pemeriksaan dihapus.');
         break;
-      case 'tab': setTab(tab); break;
+      case 'tab': setTab(tab,control.getAttribute('role')!=='tab'); break;
       case 'compare-confirm':
         saveChoice(control.closest('form'));
-        setTab('confirm');
+        setTab('confirm',true);
         break;
       case 'generate':
         session.draft = makeDraft();
         session.reviewed = false;
         session.confirmMessage = '';
-        render('draft-question');
+        updateClaimPanel('draft-question');
+        syncNotePanels();
         break;
       case 'copy': copyDraft(); break;
       case 'cms-new': cms.edit = {data:{}}; render(); break;
@@ -1301,11 +1227,6 @@ document.addEventListener('click', event => {
         cmsMutation({action:action.slice(4), id, revision:Number(revision)});
         break;
     }
-    return;
-  }
-  const summary = event.target.closest('summary');
-  if (summary && !event.target.closest('a, button, input') && animateDetails(summary)) {
-    event.preventDefault();
     return;
   }
   const link = event.target.closest('a[href]');
@@ -1333,8 +1254,8 @@ document.addEventListener('click', event => {
   if (!href?.startsWith('/') || href.startsWith('//')) return;
   event.preventDefault();
   document.getElementById('note-sheet')?.close();
-  if (link.closest('#mobile-navigation') && href === route().path && window.scrollY > 36) {
-    window.scrollTo({top:0, behavior:reduceMotion.matches ? 'instant' : 'smooth'});
+  if (href === location.pathname + location.search + location.hash) {
+    if (link.closest('#mobile-navigation') && window.scrollY > 36) window.scrollTo({top:0, behavior:reduceMotion.matches ? 'instant' : 'smooth'});
     return;
   }
   nav(href);
@@ -1412,7 +1333,7 @@ document.addEventListener('submit', event => {
       if (intent === 'ai') analyze();
       else {
         render('tab-evidence');
-        scrollTarget(document.getElementById('quick-proof') || document.getElementById('claim-panel'));
+        focusClaimPanel();
       }
       break;
     }
@@ -1427,13 +1348,15 @@ document.addEventListener('submit', event => {
         Object.assign(session,{sourceIds:[a,b],primary:a,selected:'',reason:'',started:true});
         if (session.recipient) session.draft = makeDraft();
       }
-      render('tab-compare');
+      updateClaimPanel();
+      syncNotePanels();
+      focusClaimPanel();
       break;
     }
     case 'choice':
       if (!values.get('selected')) { toast('Pilih sumber atau pilih “Belum bisa memilih”.'); return; }
       saveChoice(form);
-      render('tab-compare');
+      syncNotePanels();
       toast('Pilihan disimpan di Catatan Pemeriksaan.');
       break;
     case 'cms-role': {
@@ -1442,7 +1365,7 @@ document.addEventListener('submit', event => {
     }
     case 'received': {
       session.received = {answer:values.get('answer').trim(),source:values.get('source').trim(),date:values.get('date')};
-      render();
+      syncNotePanels();
       toast('Jawaban disimpan di Catatan Pemeriksaan.');
       break;
     }
@@ -1464,7 +1387,6 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('input', event => {
   const input = event.target;
-  if (input.tagName === 'TEXTAREA') autoSizeTextareas(input.parentElement || app);
   if (input.closest('[data-form="claim"]') && ['query','scope','study','period'].includes(input.name)) {
     session[input.name] = input.value;
     session.contextDirty = true;
@@ -1475,11 +1397,12 @@ document.addEventListener('input', event => {
     field.setAttribute('aria-describedby','query-hint');
     document.querySelector('#claim-form-error')?.remove();
     if (wasLoading) {
-      render();
-      const replacement = document.querySelector(`[data-form="claim"] [name="${input.name}"]`);
-      replacement?.focus({preventScroll:true});
-      replacement?.setSelectionRange(input.selectionStart,input.selectionEnd);
-      return;
+      updateClaimPanel();
+      const button = input.form.querySelector('button[value="ai"]');
+      if (button) {
+        button.disabled = false;
+        button.lastChild.textContent = ' Analisis dengan AI';
+      }
     }
     const edited = document.querySelector('#draft-preview');
     if (edited) {
@@ -1540,26 +1463,32 @@ document.addEventListener('change', event => {
       session.consent = input.checked;
       if (session.formError && input.checked) {
         session.formError = '';
-        render('ai-consent');
+        const query = document.getElementById('query');
+        query.removeAttribute('aria-invalid');
+        query.setAttribute('aria-describedby','query-hint');
+        document.getElementById('claim-form-error')?.remove();
       }
       break;
     case 'primary':
       if (session.primary === input.value) return;
       session.primary = input.value;
       session.inspected = true;
-      render('source-evidence-title');
+      updateClaimPanel('source-evidence-title');
       break;
     case 'recipient':
       session.recipient = input.value;
       session.draft = makeDraft();
       session.reviewed = false;
       session.confirmMessage = '';
-      render('recipient');
+      updateClaimPanel('recipient');
+      syncNotePanels();
       break;
     case 'review':
       session.reviewed = input.checked && Boolean(session.draft.trim());
       session.confirmMessage = '';
-      render('reviewed');
+      document.getElementById('copy').disabled = !session.reviewed;
+      document.querySelector('#claim-panel .draft-preview [role="status"]')?.remove();
+      syncNotePanels();
       break;
   }
 });
@@ -1572,16 +1501,35 @@ window.addEventListener('popstate', event => {
   historyCursor = nextCursor;
   if (route().path !== '/masuk/lanjut') Object.assign(entryFlow,{request:'',error:''});
   const savedScroll = scrollMemory.get(historyCursor) ?? 0;
-  withViewTransition(direction, () => {
-    render();
-    window.scrollTo({top:savedScroll, behavior:'instant'});
-    app.focus({preventScroll:true});
-  });
+  render();
+  window.scrollTo({top:savedScroll, behavior:'instant'});
+  app.focus({preventScroll:true});
+  if (savedScroll < 40) movePanel(motionTarget(),direction);
+});
+narrowComparison.addEventListener('change',event => {
+  const details = app.querySelector('.compare-more');
+  if (details) details.open = !event.matches;
 });
 catalogueReady = refreshData(AbortSignal.timeout(8000)).catch(()=>{
   cms.error = 'Pengelolaan konten sedang tidak tersedia.';
   data.authProvider = 'unavailable';
 }).then(()=>{
-  if (route().path!=='/masuk/lanjut') render();
+  if (route().path==='/masuk/lanjut') return;
+  const active = document.activeElement;
+  const focusedClaim = active?.closest('[data-form="claim"]');
+  const inputName = focusedClaim ? active.name : '';
+  const selection = inputName && typeof active.selectionStart === 'number' ? [active.selectionStart,active.selectionEnd] : null;
+  const scroll = window.scrollY;
+  render();
+  if (inputName) {
+    const target = app.querySelector('[data-form="claim"]')?.elements.namedItem(inputName);
+    const field = target instanceof HTMLElement ? target : [...target ?? []].find(element=>element.checked);
+    if (field) {
+      for (let details = field.closest('details'); details; details = details.parentElement.closest('details')) details.open = true;
+      field.focus({preventScroll:true});
+      if (selection) field.setSelectionRange(...selection);
+    }
+  }
+  if (scroll) window.scrollTo({top:scroll,behavior:'instant'});
 });
 if (route().path!=='/kelola') render();
