@@ -9,6 +9,7 @@ import {validateClaim} from '../src/claim-result.js';
 import {sqliteBinding} from './sqlite.mjs';
 import {postgresBinding} from '../src/postgres-db.js';
 import {accessDestination,guestPath,signInPath} from '../public/entrance.js';
+import {comparisonBasis,semesterMatch} from '../public/comparison.js';
 
 const db = new DatabaseSync(':memory:');
 for (const migration of ['0000_studentlaw','0001_ai_usage','0002_knowledge_sources','0003_cms_roles']) db.exec(await readFile(`drizzle/${migration}.sql`,'utf8'));
@@ -507,3 +508,20 @@ pgFailBatch = true;
 await assert.rejects(() => pg.batch([pg.prepare('DELETE FROM ai_usage WHERE bucket < ?').bind(5)]), /boom/);
 assert.ok(pgCalls.some(c=>c.sql==='ROLLBACK'));
 console.log('Lulus: adaptor PostgreSQL, penomoran parameter, dan transaksi batch.');
+
+const compareItem = id => official.find(x=>x.id===id);
+const fees = compareItem('cicilan-bpp-komponen-biaya');
+const thesis = compareItem('tugas-akhir-plagiarisme-2026');
+const cutiNotice = compareItem('pengumuman-cuti-2025');
+const cutiRules = compareItem('pedoman-cuti-2026');
+assert.ok(fees && thesis && cutiNotice && cutiRules);
+assert.equal(comparisonBasis(fees,thesis,'Kalau aku mahasiswa tingkat akhir dan tinggal skripsi, bisa minta pengurangan biaya kuliah di Tel-U?'),'weak');
+assert.equal(comparisonBasis(fees,thesis,'Admin kelas memajang daftar nama dan nominal tunggakan UKT di grup angkatan. Apa ini boleh?'),'weak');
+assert.equal(comparisonBasis(fees,thesis,'Cuaca Bandung besok siang berapa derajat?'),'weak');
+assert.equal(comparisonBasis(cutiNotice,cutiRules,'Apa aturan cuti akademik untuk mahasiswa S1 semester pertama?'),'related');
+assert.equal(comparisonBasis(cutiNotice,null,'Cuti'),'missing');
+assert.equal(semesterMatch('Semester I','S1 semester pertama'),'Semester disebut sama');
+assert.equal(semesterMatch('Semester 3','S1 semester dua'),'Periksa syarat jenjang dan semester');
+assert.equal(semesterMatch('Semester 3','S1 semester kedua'),'Semester yang disebut berbeda');
+assert.equal(semesterMatch('Setelah menyelesaikan tingkat pertama','S1 semester 1'),'Periksa syarat jenjang dan semester');
+console.log('Lulus: Banding Konteks tidak menyandingkan hasil lemah secara otomatis.');

@@ -2,6 +2,7 @@ import {roles, roleLabels, chooseRole, guestPath, accessDestination, creditsPage
 import {categories, official, services, findSources, selectEvidence, sourceEvidence, mergeCatalogue} from './catalogue.js?v=11';
 import {suggestedChecks, topics} from './sources.js?v=5';
 import {claimDomain, sourcesForDomain, legalSources} from './law.js?v=2';
+import {comparisonBasis, semesterMatch} from './comparison.js?v=1';
 
 const destinations = [
   ['/portal','Beranda','Beranda','home'],
@@ -98,7 +99,7 @@ function createSession() {
     query:'', domain:'auto', scope:'', study:'', period:'', sourceIds:[], primary:'', selected:'', reason:'', recipient:'',
     draft:'', reviewed:false, started:false, active:'evidence', aiResult:null,
     aiLoading:false, aiError:'', confirmMessage:'', contextDirty:false, consent:false, formError:'',formErrorField:'',
-    internet:true, webSources:[], inspected:false, comparisonReturn:null, searchReceipt:null, draftFields:null, received:{answer:'',source:'',date:''}
+    internet:true, webSources:[], inspected:false, comparisonManual:false, comparisonReturn:null, searchReceipt:null, draftFields:null, received:{answer:'',source:'',date:''}
   };
 }
 
@@ -485,7 +486,7 @@ function startTopic(index) {
   const cuti = topic.source === 'pedoman-cuti-2026';
   const sourceIds = cuti ? ['pengumuman-cuti-2025',topic.source] : [topic.source,topic.compare].filter(Boolean);
   session = {...createSession(),query:topic.query,domain:topic.domain || 'auto',sourceIds,primary:topic.source,started:true,active,
-    scope:cuti ? 'Fakultas Informatika' : '',study:cuti ? 'S1 semester pertama' : '',period:cuti ? 'Ganjil 2026/2027' : ''};
+    comparisonManual:Boolean(topic.compare),scope:cuti ? 'Fakultas Informatika' : '',study:cuti ? 'S1 semester pertama' : '',period:cuti ? 'Ganjil 2026/2027' : ''};
   nav(sessionPath);
   focusClaimPanel();
 }
@@ -512,7 +513,7 @@ function openSource(id) {
     invalidate({draft:true});
     if (session.selected && !next.includes(session.selected)) { session.selected = ''; session.reason = ''; }
   }
-  Object.assign(session,{sourceIds:next,primary:id,started:true,active:'evidence',inspected:true,comparisonReturn:null,searchReceipt:null});
+  Object.assign(session,{sourceIds:next,primary:id,started:true,active:'evidence',inspected:true,comparisonManual:next.length>1,comparisonReturn:null,searchReceipt:null});
   nav(sessionPath);
 }
 
@@ -818,7 +819,7 @@ function contextMatch(value, context, period = false) {
   const a = value.toLowerCase();
   const b = context.toLowerCase();
   if (period) {
-    if (/^(pedoman|publikasi)\b/.test(a)) return 'Perlu dicocokkan';
+    if (/^(pedoman|publikasi)\b/.test(a)) return 'Tahun dokumen, bukan periode berlaku';
     const yearA = a.match(/\d{4}(?:\/\d{4})?/);
     const yearB = b.match(/\d{4}(?:\/\d{4})?/);
     if (!yearA || !yearB) return '';
@@ -835,20 +836,26 @@ function contextMatch(value, context, period = false) {
 }
 
 function compare() {
-  const [a,b] = sources();
+  const [first,second] = sources();
+  const domain = claimDomain(session.domain,[session.query,session.scope].join(' '));
+  const evidence = first && second && !session.comparisonManual
+    ? selectEvidence(sourcesForDomain(data.items,domain),session.query,session.sourceIds,session) : [];
+  const basis = comparisonBasis(first,second,session.query,evidence);
+  const showPair = Boolean(first && second && (session.comparisonManual || basis==='related'));
+  const [a,b] = showPair ? [first,second] : [first,null];
   const options = (chosen,excluded) => `<option value="">Pilih sumber</option>${sourcePool().filter(item=>item.id!==excluded).map(item=>`<option value="${esc(item.id)}"${chosen===item.id?' selected':''}>${esc(item.title)}${item.origin==='internet'?' (Internet)':''}</option>`).join('')}`;
   const rows = [
     ['Fakultas / cakupan',item=>item.scope,session.scope],
     ['Periode',item=>item.period,session.period,true],
-    ['Semester studi',item=>item.semester],
+    ['Semester studi',item=>item.semester,session.study,false,semesterMatch],
     ['Pihak layanan',item=>(item.serviceIds ?? []).map(id=>services.find(row=>row.id===id)?.name).filter(Boolean).join(' · ')]
   ];
   const other = [['Penerbit',item=>item.publisher],['Terbit publikasi',item=>item.published ? dateLabel(item.published) : ''],
     ['Mulai berlaku aturan',item=>item.effective ? dateLabel(item.effective) : ''],
     ['Persyaratan',item=>item.requirement],['Yang belum dijelaskan',item=>item.gap]];
-  const row = ([label,value,context,period]) => `<div class="compare-row" role="row"><strong class="compare-aspect" role="rowheader">${label}</strong>${[a,b].map((item,index)=>{
+  const row = ([label,value,context,period,matcher=contextMatch]) => `<div class="compare-row" role="row"><strong class="compare-aspect" role="rowheader">${label}</strong>${[a,b].map((item,index)=>{
     const resolved = value(item);
-    const match = resolved && context ? contextMatch(resolved,context,period) : '';
+    const match = resolved && context ? matcher(resolved,context,period) : '';
     const text = resolved ? esc(resolved) : 'Tidak dijelaskan';
     return `<div class="compare-value" role="cell"><span class="mobile-label">Sumber ${index?'B':'A'}</span>${text}
     ${match ? '<br>' + badge(match,match==='Berbeda'?'amber':match==='Sesuai'?'green':'gray') : ''}</div>`;
@@ -860,19 +867,24 @@ function compare() {
   return `<article class="surface stack"><div><h2>Banding konteks</h2><p class="muted">Cocokkan fakultas, periode, semester studi, dan pihak layanan sebelum menentukan rujukan.</p>
     ${[session.scope,session.study,session.period].some(Boolean)?`<p class="meta">Konteksmu · ${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ')}</p>`:''}</div>
     ${a && b ? `<div class="compare-mobile-source-names" aria-label="Nama sumber yang dibandingkan"><p><strong>A</strong> ${esc(a.title)}</p><p><strong>B</strong> ${esc(b.title)}</p></div>
+      ${[a,b].filter(item=>/merujuk Pedoman Akademik 2024|untuk ketentuan yang berlaku sejak/i.test(item.gap || '')).slice(0,1).map(item=>note(item.gap,'amber')).join('')}
+      ${basis==='weak' ? note('Rujukan ini dipilih manual. Belum jelas apakah keduanya membahas hal yang sama. Periksa bunyi sumber sebelum menentukan pilihan.','amber') : '<p class="small muted">Bandingkan cakupan dan periode. Sumber yang lebih baru belum tentu berlaku untuk situasimu.</p>'}
       <div class="comparison" role="table" aria-label="Perbandingan konteks">
         <div class="compare-row compare-head" role="row"><strong role="columnheader">Aspek</strong><strong role="columnheader"><span>Sumber A</span>${esc(a.title)}</strong><strong role="columnheader"><span>Sumber B</span>${esc(b.title)}</strong></div>
-        <div role="rowgroup">${rows.slice(0,2).map(row).join('')}</div></div>
-      <details class="note-details"><summary>Semester studi dan pihak layanan</summary><div class="comparison comparison-secondary" role="table" aria-label="Semester studi dan pihak layanan">${rows.slice(2).map(row).join('')}</div></details>
+        <div role="rowgroup">${[['Peran publikasi',item=>item.category || item.sourceType],...rows.slice(0,3)].map(row).join('')}</div></div>
+      <details class="note-details"><summary>Lihat pihak layanan</summary><div class="comparison comparison-secondary" role="table" aria-label="Pihak layanan">${rows.slice(3).map(row).join('')}</div></details>
       <details class="note-details"><summary>Lihat aspek lainnya</summary><div class="comparison comparison-secondary" role="table" aria-label="Rincian sumber">${other.map(row).join('')}</div></details>
       <div class="form-row compare-sources">${sourceLabel(a,'A')}${sourceLabel(b,'B')}</div>
-      ${a.authority!==b.authority ? note('Periksa fungsi masing-masing publikasi, cakupan, dan tanggal. Tanggal terbit atau nama lembaga saja belum menunjukkan sumber yang sesuai.') : ''}
-      ${session.aiResult?.missingInformation?.length?`<div class="callout amber">${stateBadge('unresolved')}<p>${esc(session.aiResult.missingInformation[0].description)}</p></div>`:''}
+      ${a.authority!==b.authority ? note('Fungsi publikasinya berbeda. Aturan memuat ketentuan; pengumuman atau panduan bisa menjelaskan pelaksanaannya. Cek isi keduanya.') : ''}
+      ${basis!=='weak' && session.aiResult?.evidence?.some(e=>e.sourceId===a.id) && session.aiResult?.evidence?.some(e=>e.sourceId===b.id) && session.aiResult?.missingInformation?.length?`<div class="callout amber">${stateBadge('unresolved')}<p>${esc(session.aiResult.missingInformation[0].description)}</p></div>`:''}
       <form class="stack" data-form="choice"><fieldset class="choice-set"><legend>Sumber yang lebih sesuai dengan situasimu</legend><div class="choices">${[[a.id,'Sumber A'],[b.id,'Sumber B'],['undecided','Belum bisa memilih']].map(([value,label])=>`<label class="choice"><input type="radio" name="selected" value="${esc(value)}"${session.selected===value?' checked':''}>${label}</label>`).join('')}</div></fieldset>
         <label class="field"><span>Alasan pilihan <small>(opsional)</small></span><textarea name="reason" data-input="comparison-reason" maxlength="250" placeholder="Misalnya periode dan cakupannya sesuai">${esc(session.reason)}</textarea></label>
         <div class="actions"><button class="btn btn-primary" type="submit">Simpan pilihan</button><button class="btn btn-secondary" type="button" data-action="compare-confirm">Susun pertanyaan dari catatan</button></div></form>
         <details class="note-details"><summary>Ganti sumber yang dibandingkan</summary>${selectSources}</details>` :
-        selectSources + note('Pilih dua sumber untuk menampilkan perbandingan.')}
+        `<section class="callout stack" aria-label="Status perbandingan"><div><h3>${session.started?'Belum ada dua rujukan yang layak dibandingkan':'Belum ada rujukan untuk dibandingkan'}</h3><p>${first ? 'Ada hasil pencarian, tetapi belum cukup untuk menyandingkan dua publikasi untuk pertanyaan ini.' : 'Mulai dari pertanyaan yang spesifik atau pilih dua publikasi yang membahas situasi yang sama.'}</p></div>
+        <div class="actions">${first ? `<button class="btn btn-secondary" type="button" data-action="inspect" data-id="${esc(first.id)}">Periksa rujukan awal</button>` : ''}
+        <button class="btn btn-quiet" type="button" data-action="edit-claim">${session.started?'Perjelas pertanyaan':'Tulis pertanyaan'}</button></div></section>
+        <details class="note-details"><summary>Pilih rujukan sendiri</summary>${selectSources}</details>`}
     </article>`;
 }
 
@@ -1300,7 +1312,7 @@ document.addEventListener('click', event => {
         const ids = [...marked];
         if (ids.length !== 2) break;
         invalidate({draft:true});
-        Object.assign(session,{sourceIds:ids,primary:ids[0],selected:'',reason:'',started:true,active:'compare'});
+        Object.assign(session,{sourceIds:ids,primary:ids[0],selected:'',reason:'',started:true,active:'compare',comparisonManual:true});
         if (session.recipient) session.draft = makeDraft();
         marked.clear();
         nav(sessionPath);
@@ -1499,7 +1511,7 @@ document.addEventListener('submit', event => {
         }
       }
       Object.assign(session,{query,scope,study,period,sourceIds:ids,contextDirty:false,formError:'',inspected:false,
-        formErrorField:'',primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence',
+        formErrorField:'',comparisonManual:false,primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence',
         searchReceipt:{count:ids.length,sweep:intent==='search'},comparisonReturn:null,archivedMatch});
       if (session.recipient && !session.draft) session.draft = makeDraft();
       if (intent === 'ai') analyze();
@@ -1520,6 +1532,7 @@ document.addEventListener('submit', event => {
         Object.assign(session,{sourceIds:[a,b],primary:a,selected:'',reason:'',started:true,comparisonReturn:null,searchReceipt:null});
         if (session.recipient) session.draft = makeDraft();
       }
+      session.comparisonManual = true;
       updateClaimPanel();
       syncNotePanels();
       focusClaimPanel();
