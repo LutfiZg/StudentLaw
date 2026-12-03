@@ -99,7 +99,7 @@ function createSession() {
     query:'', domain:'auto', scope:'', study:'', period:'', sourceIds:[], primary:'', selected:'', selectionByAI:false, reason:'', recipient:'',
     draft:'', reviewed:false, started:false, active:'evidence', aiResult:null,
     aiLoading:false, aiError:'', confirmMessage:'', contextDirty:false, consent:false, formError:'',formErrorField:'',
-    internet:true, webSources:[], inspected:false, comparisonManual:false, comparisonReturn:null, unsupportedMessage:'', searchReceipt:null, draftFields:null, received:{answer:'',source:'',date:''}
+    internet:true, compareRequested:false, webSources:[], inspected:false, comparisonManual:false, comparisonReturn:null, unsupportedMessage:'', searchReceipt:null, draftFields:null, received:{answer:'',source:'',date:''}
   };
 }
 
@@ -1204,7 +1204,8 @@ async function analyze() {
   aiController?.abort();
   aiController = new AbortController();
   const payload = {query:session.query.trim(),domain:session.domain,scope:session.scope,study:session.study,period:session.period,
-    sourceIds:session.sourceIds,consent:true,internet:session.internet && data.internet};
+    sourceIds:session.sourceIds,consent:true,compare:session.compareRequested,internet:session.internet && data.internet};
+  session.compareRequested = false;
   Object.assign(session,{aiLoading:true,aiError:'',aiResult:null,reviewed:false,confirmMessage:'',inspected:false});
   render('tab-evidence');
   const pending = document.querySelector('.claim-scan[data-state="pending"]');
@@ -1330,6 +1331,7 @@ document.addEventListener('click', event => {
         break;
       case 'topic': startTopic(Number(index)); break;
       case 'prepare-compare-ai': {
+        session.compareRequested = true;
         const field = document.querySelector('#query');
         const composer = field?.closest('.claim-composer');
         if (composer) composer.open = true;

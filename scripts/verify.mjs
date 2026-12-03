@@ -581,3 +581,33 @@ assert.equal(findSources(official,publicDebt)[0]?.id,'uu-pdp');
 assert.equal(selectEvidence(official,publicDebt)[0]?.sourceId,'uu-pdp');
 assert.equal(unsupportedClaimReason('Nomor WA pribadiku dibagikan ke sponsor. Bagaimana cara lapor?'),'');
 console.log('Lulus: KT2 berbukti per publikasi, pemisahan KT1, dan penolakan jujur di luar cakupan.');
+
+try {
+  let calls = 0;
+  globalThis.fetch = async (url,opts) => {
+    assert.equal(url,ai.AI_API_URL);
+    const input=JSON.parse(JSON.parse(opts.body).messages[1].content);
+    calls++;
+    if(calls===1){
+      const a=input.evidence.find(row=>row.source_id==='pedoman-cuti-2026');
+      const b=input.evidence.find(row=>row.source_id==='cuti-akademik');
+      assert.ok(a && b,'Evidence must include the two sources before the second pass');
+      return Response.json({choices:[{message:{content:JSON.stringify({status:'conditional',summary:{text:'Kedua sumber membahas cuti.',evidence_ids:[a.id,b.id]},
+        claims:[{statement:'Pedoman dan panduan menyebut syarat tingkat awal.',evidence_ids:[a.id,b.id]}],requirements:[],missing_information:[],comparison:null})}}]});
+    }
+    assert.equal(input.sources.length,2);
+    assert.deepEqual(input.sources.map(row=>row.id),['pedoman-cuti-2026','cuti-akademik']);
+    const [a,b]=input.sources;
+    return Response.json({choices:[{message:{content:JSON.stringify({rows:[{aspect:'Syarat cuti',cells:[
+      {text:'Periksa aturan tingkat pertama.',evidence_ids:[a.snippets[0].id]},
+      {text:'Periksa panduan prosedur.',evidence_ids:[b.snippets[0].id]}]}],
+      recommendation:{source_id:a.id,reason:'Pedoman berlaku untuk konteks ujian ini.',evidence_ids:[a.snippets[0].id]}})}}]});
+  };
+  const response=await run({...payload,query:'Apakah mahasiswa S1 semester pertama bisa cuti? Bandingkan Pedoman Akademik dan panduan cuti.',sourceIds:['pedoman-cuti-2026','cuti-akademik'],compare:true,internet:false},'repeat-kt2');
+  const improved=(await response.json()).result;
+  assert.equal(response.status,200);
+  assert.equal(calls,2);
+  assert.equal(improved.kt2.comparison.rows[0].aspect,'Syarat cuti');
+  assert.equal(improved.kt2.comparison.recommendation.sourceId,'pedoman-cuti-2026');
+} finally {globalThis.fetch = realFetch;}
+console.log('Lulus: satu pengulangan KT2 terfokus bila analisis awal melewatkan tabel.');
