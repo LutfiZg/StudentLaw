@@ -469,18 +469,20 @@ export const additionalSources = [
     evidence:[ref('kalender-cakupan','Diktum Kesatu dan Keempat','Kalender yang ditetapkan pada 4 Juni 2026 mencakup tahun akademik 2025/2026 dan semester ganjil tahun akademik 2026/2027. Tanggal setiap kegiatan terdapat dalam lampirannya.','periode kalender semester')]
   },
   {
-    id:'kode-etik-2026',title:'Kode Etik Mahasiswa dan ketentuan kendaraan di kampus',category:'Peraturan',topic:'Fasilitas',
+    id:'kode-etik-2026',title:'Kode Etik Mahasiswa: aturan rokok, kendaraan, dan ketertiban kampus',category:'Peraturan',topic:'Fasilitas',
     publisher:'Universitas Telkom · SEKAWAN Fakultas Informatika',scope:'Universitas Telkom',period:'Edisi 2026',checked,
-    version:'Kode Etik Mahasiswa 2026',sourceType:'Laman resmi',authority:'regulation',icon:'shield',
+    version:'Kode Etik Mahasiswa 2026 · PU.009/KMH03/KKA-BKM/2026',sourceType:'Laman resmi',authority:'regulation',icon:'shield',
     url:'https://laak-fif.telkomuniversity.ac.id/layanan/kode-etik',
     serviceIds:['ditmawa','desk','laa'],
-    description:'Baca kewajiban mahasiswa terkait etika, pakaian rapi, parkir, helm, batas kecepatan, dan ketertiban kampus.',
-    summary:'Kode etik menetapkan kewajiban menjaga nama baik almamater, berpakaian sopan, parkir di area yang ditentukan, memakai helm bagi pengendara roda dua, serta mematuhi batas kecepatan 30 km/jam.',
-    gap:'Ketentuan pintu masuk, lokasi parkir, dan mekanisme akses perlu diperiksa untuk kampus serta kendaraan yang dipakai.',
-    tags:'kendaraan parkir motor mobil aturan stiker helm tas akses kecepatan 30 pelanggaran kampus tata tertib berpakaian baju sopan etika',
-    rights:'Ringkasan dengan rujukan bagian',
+    description:'Periksa larangan merokok dan menggunakan rokok elektrik, serta ketentuan pakaian, parkir, helm, dan lalu lintas kampus.',
+    summary:'Kode Etik Mahasiswa 2026 melarang mahasiswa merokok dan menggunakan rokok elektrik di seluruh area kampus Telkom University. Aturan juga mengatur parkir, helm, dan kecepatan kendaraan.',
+    gap:'Kode ini berlaku untuk mahasiswa Telkom University. Untuk status lokasi tertentu di luar batas kampus atau aturan bagi pengunjung, konfirmasikan ke pengelola lokasi.',
+    tags:'merokok rokok vape vaping rokok elektrik elektronik ktr kawasan tanpa rokok area kampus dilarang larangan kendaraan parkir motor mobil aturan stiker helm tas akses kecepatan 30 pelanggaran kampus tata tertib berpakaian baju sopan etika',
+    rights:'Ringkasan dan kutipan singkat dengan atribusi',
     evidence:[
-      ref('etik-parkir','Kewajiban mahasiswa, butir 13, 17–19','Kendaraan ditempatkan di tempat yang ditentukan. Pengendara kendaraan bermotor roda dua wajib memakai helm sesuai standar dan mengikuti petunjuk lalu lintas. Batas kecepatan kendaraan di kampus adalah 30 km/jam.','aturan parkir kendaraan batas kecepatan helm motor')
+      ref('etik-parkir','Kewajiban mahasiswa, butir 13, 17–19','Kendaraan ditempatkan di tempat yang ditentukan. Pengendara kendaraan bermotor roda dua wajib memakai helm sesuai standar dan mengikuti petunjuk lalu lintas. Batas kecepatan kendaraan di kampus adalah 30 km/jam.','aturan parkir kendaraan batas kecepatan helm motor'),
+      ref('etik-rokok-kampus','Pasal 19 ayat (5) huruf a · Kode Etik Mahasiswa 2026','Merokok dan/atau menggunakan rokok elektrik di seluruh area kampus Universitas Telkom','merokok di dalam kampus rokok vape elektrik elektronik ktr smoking dilarang larangan kawasan tanpa rokok','Kutipan sumber'),
+      ref('etik-rokok-sanksi','Pasal 19 ayat (5) huruf a dan Pasal 20–24','Laman resmi menggolongkan merokok atau menggunakan rokok elektrik di area kampus sebagai pelanggaran ringan. Jenis sanksi bergantung pada prosedur etik dan bukti; tidak otomatis satu sanksi tertentu.','sanksi hukuman pelanggaran rokok vape merokok teguran')
     ]
   },
   {

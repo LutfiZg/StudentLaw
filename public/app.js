@@ -644,31 +644,61 @@ function webPanel(result) {
     </section>`;
 }
 
+// Project a dotted sphere once. Animation moves only the two small SVG groups.
+const orbitLayers = (() => {
+  const layers = [[],[]];
+  for (let index=0; index<44; index+=1) {
+    const y = 1 - (index + .5) * 2 / 44;
+    const angle = index * Math.PI * (3 - Math.sqrt(5));
+    const radius = Math.sqrt(1 - y*y);
+    const x = radius * Math.cos(angle);
+    const z = radius * Math.sin(angle);
+    const height = .86*y - .51*z;
+    const depth = .51*y + .86*z;
+    layers[depth<0?0:1].push(`<circle cx="${(20+x*15).toFixed(2)}" cy="${(20+height*15).toFixed(2)}" r="${(.76+(.5+depth*.5)*.78).toFixed(2)}" opacity="${(.3+(.5+depth*.5)*.67).toFixed(2)}"/>`);
+  }
+  return layers.map(dots=>dots.join(''));
+})();
+
+function hasGroundedAnalysis(result) {
+  return result?.origin === 'ai' && result.status !== 'insufficient' && result.evidence.length > 0;
+}
+
 function claimScan() {
   const receipt = session.searchReceipt;
+  const result = session.aiResult;
   const pending = session.aiLoading;
   const failed = Boolean(session.aiError);
-  const completed = Boolean(session.aiResult);
   const count = receipt?.count ?? 0;
-  if (!pending && !failed && !completed && (!count || session.inspected)) return '';
+  const grounded = hasGroundedAnalysis(result);
+  const hasEvidence = Boolean(result?.evidence.length || result?.retrieval.internet.items.some(item=>item.state==='ok'));
+  const fallback = Boolean(result) && !grounded;
+  if (!pending && !failed && !result && (!receipt || session.inspected)) return '';
   const sweep = !pending && receipt?.sweep;
   if (!pending && receipt) receipt.sweep = false;
-  const state = pending?'pending':failed?'failed':completed?'complete':'found';
-  const label = pending ? 'Analisis AI sedang berjalan' : failed ? 'Analisis AI belum berhasil' : completed ? 'Hasil analisis tersedia' : `${count} rujukan katalog siap diperiksa`;
-  const detail = pending || failed || completed
-    ? count ? 'Rujukan katalog di bawah bisa langsung dibuka.' : 'Tidak ada rujukan katalog dalam pencarian ini.'
-    : 'Buka publikasi untuk memeriksa bunyi dan cakupan aturan.';
-  return `<div class="claim-scan${sweep?' is-sweeping':''}" data-state="${state}">
-    <svg class="claim-scan-icon" viewBox="0 0 58 40" aria-hidden="true" focusable="false" fill="none">
-      <rect class="scan-page scan-page-left" x="3" y="12" width="18" height="23" rx="4"/>
-      <rect class="scan-page scan-page-right" x="36" y="12" width="18" height="23" rx="4"/>
-      <rect class="scan-page scan-page-center" x="18" y="5" width="22" height="29" rx="4"/>
-      <path d="M24 13h10m-10 5h10m-10 5h6" stroke="currentColor" stroke-opacity=".42" stroke-width="1.5" stroke-linecap="round"/>
-      <g class="scan-lens" stroke="currentColor" stroke-width="1.7"><circle cx="39" cy="28" r="6.2"/><path d="m44 33 4 4" stroke-linecap="round"/></g>
+  const state = pending?'pending':failed?'failed':grounded?'complete':fallback?'fallback':count?'found':'empty';
+  const label = {
+    pending:'Analisis AI sedang berjalan',
+    failed:'Analisis AI belum berhasil',
+    complete:'Hasil analisis tersedia',
+    fallback:hasEvidence || count ? 'Penelusuran selesai, bukti belum cukup' : 'Penelusuran selesai, rujukan belum ditemukan',
+    found:`${count} rujukan katalog siap diperiksa`,
+    empty:'Penelusuran selesai, rujukan belum ditemukan',
+  }[state];
+  const detail = pending || failed || grounded
+    ? count ? 'Rujukan katalog di bawah bisa langsung dibuka.' : 'Pencarian katalog tidak menemukan rujukan yang cocok.'
+    : state === 'found' ? 'Buka publikasi untuk memeriksa bunyi dan cakupan aturan.'
+    : count || hasEvidence ? 'Periksa sumber yang ada. Informasi ini belum cukup untuk menyimpulkan.'
+    : 'Coba nama aturan, unit penerbit, atau kata kunci yang lebih spesifik.';
+  const action = pending ? '<button class="btn btn-quiet" type="button" data-action="cancel-ai">Batalkan AI</button>'
+    : failed || grounded || (fallback && hasEvidence) ? `<button class="btn btn-quiet" type="button" data-action="jump-ai">${failed?'Lihat kendala':grounded?'Lihat hasil AI':'Lihat catatan sumber'}</button>`
+    : state === 'empty' || (fallback && !count) ? '<button class="btn btn-quiet" type="button" data-action="edit-claim">Ubah pertanyaan</button>' : '';
+  return `<div class="claim-scan${sweep?' is-sweeping':''}" data-state="${state}" role="group" tabindex="-1" aria-labelledby="claim-scan-title" aria-describedby="claim-scan-description">
+    <svg class="claim-scan-icon" viewBox="0 0 40 40" aria-hidden="true" focusable="false" fill="currentColor">
+      <g class="claim-orbit-back">${orbitLayers[0]}</g><g class="claim-orbit-front">${orbitLayers[1]}</g>
     </svg>
-    <div class="claim-scan-copy" role="status"><strong>${label}</strong><p>${detail}</p></div>
-    ${pending ? '<button class="btn btn-quiet" type="button" data-action="cancel-ai">Batalkan AI</button>' :
-      completed || failed ? `<button class="btn btn-quiet" type="button" data-action="jump-ai">${failed?'Lihat kendala':'Lihat hasil AI'}</button>` : ''}
+    <div class="claim-scan-copy" role="status"><strong id="claim-scan-title">${label}</strong><p id="claim-scan-description">${detail}</p></div>
+    ${action}
   </div>`;
 }
 
@@ -676,6 +706,7 @@ function aiAnswer() {
   if (session.aiError) return `<div class="callout amber" id="ai-outcome" tabindex="-1" role="alert">${esc(session.aiError)}</div>`;
   const result = session.aiResult;
   if (!result) return '';
+  const grounded = hasGroundedAnalysis(result);
   const byId = new Map(result.evidence.map(row=>[row.id,row]));
   const allSources = [...data.items,...session.webSources];
   const excerpts = ids => ids.map(id=>byId.get(id)).filter(Boolean).map(entry => {
@@ -683,8 +714,8 @@ function aiAnswer() {
     return `<details class="ai-source"><summary>${esc(item?.title || entry.title)} · ${esc(entry.location)}</summary>${sourceDetails(entry,item)}</details>`;
   }).join('');
   return `<article class="surface ai-answer stack" id="ai-outcome" tabindex="-1">
-    <div class="badge-row">${stateBadge(result.status==='insufficient' && !result.retrieval.warning ? 'absent' : result.evidence.length?'available':'absent')}${badge(result.origin==='ai'?'Analisis berbantuan AI':'Penelusuran sumber','gray')}</div>
-    <div><h2>Dasar informasi</h2><h3>${result.origin==='ai'?'Inti klaim':'Ringkasan rujukan'}</h3><p class="ai-lede">${esc(result.summary.text)}</p>
+    <div class="badge-row">${stateBadge(result.status==='insufficient' && !result.retrieval.warning ? 'absent' : result.evidence.length?'available':'absent')}${badge(grounded?'Analisis berbantuan AI':'Penelusuran sumber','gray')}</div>
+    <div><h2>Dasar informasi</h2><h3>${grounded?'Inti klaim':'Catatan penelusuran'}</h3><p class="ai-lede">${esc(result.summary.text)}</p>
     ${[session.scope,session.study,session.period].some(Boolean) ? `<p class="meta">${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>
     ${result.retrieval.warning ? note(result.retrieval.warning,'amber') : ''}
     ${result.requirements.length ? `<section class="stack"><h3>Syarat yang disebut sumber</h3>${result.requirements.map(row=>`<div class="kt-claim"><p>${esc(row.text)}</p>${excerpts(row.evidenceIds)}</div>`).join('')}</section>` : ''}
@@ -753,7 +784,7 @@ function refreshClaimAiResults(focusOutcome) {
   if (!scan || !results) return;
   scan.innerHTML = claimScan();
   results.outerHTML = claimAiResults();
-  if (focusOutcome) document.getElementById('ai-outcome')?.focus({preventScroll:true});
+  if (focusOutcome) scan.querySelector('.claim-scan')?.focus({preventScroll:true});
 }
 
 function contextMatch(value, context, period = false) {
@@ -1106,7 +1137,8 @@ async function analyze() {
   const pending = document.querySelector('.claim-scan[data-state="pending"]');
   if (pending) {
     const bounds = pending.getBoundingClientRect();
-    const top = Math.max(0,header.getBoundingClientRect().bottom) + 12;
+    const tabsHeight = document.querySelector('.claim-tools')?.getBoundingClientRect().height ?? 0;
+    const top = Math.max(0,header.getBoundingClientRect().bottom) + tabsHeight + 12;
     const bottomDock = document.querySelector('.mobile-tabs')?.getBoundingClientRect();
     const bottom = bottomDock?.height ? bottomDock.top - 12 : innerHeight - 12;
     if (bounds.top < top || bounds.bottom > bottom) {
@@ -1129,6 +1161,7 @@ async function analyze() {
     if (id === runId) {
       session.aiLoading = false;
       if (route().path === sessionPath) {
+        if (session.active === 'evidence' && session.searchReceipt) session.searchReceipt.sweep = true;
         const wasWaiting = document.activeElement?.id === 'tab-evidence' || document.activeElement?.dataset.action === 'cancel-ai';
         if (session.active === 'evidence') refreshClaimAiResults(wasWaiting);
         const button = document.querySelector('[data-form="claim"] button[value="ai"]');

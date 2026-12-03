@@ -83,6 +83,19 @@ for (const [query,id] of practicalQueries) {
   assert.ok(source.gap);
   assert.ok(source.serviceIds.length && source.serviceIds.every(serviceId=>services.some(service=>service.id===serviceId)));
 }
+const smokingQuestion = 'apakah boleh merokok di dalam kampus';
+for (const query of [smokingQuestion,'boleh vape di area Telkom University?']) {
+  const scope = claimDomain('auto',query);
+  assert.equal(scope,'campus');
+  const pool = sourcesForDomain(official,scope);
+  assert.equal(findSources(pool,query)[0]?.id,'kode-etik-2026');
+  const evidence = selectEvidence(pool,query)[0];
+  assert.equal(evidence?.id,'etik-rokok-kampus');
+  assert.match(evidence.location,/Pasal 19 ayat \(5\) huruf a/);
+  assert.equal(evidence.kind,'Kutipan sumber');
+  assert.equal(evidence.url,'https://laak-fif.telkomuniversity.ac.id/layanan/kode-etik');
+}
+assert.equal(selectEvidence(official,'PP 28/2024 kawasan tanpa rokok tempat belajar')[0]?.id,'hukum-kesehatan-pp-ktr');
 assert.equal(findSources(official,'Permendag 72/2020')[0]?.id,'permendag-bpsk-2020');
 assert.equal(findSources(official,'Permendikbudristek 48/2023')[0]?.id,'aturan-akomodasi-disabilitas-2023');
 
@@ -237,6 +250,23 @@ try {
   assert.equal((await edgeFirst.json()).result.origin,'ai');
   for (let i=0;i<4;i++) assert.equal((await req('/api/analyze',payload,'',base,edgeGuestEnv)).status,200);
   assert.equal((await req('/api/analyze',payload,'',base,edgeGuestEnv)).status,429);
+} finally {globalThis.fetch = realFetch;}
+try {
+  globalThis.fetch = async (url,options) => {
+    assert.equal(url,ai.AI_API_URL);
+    const input = JSON.parse(JSON.parse(options.body).messages[1].content);
+    assert.equal(input.evidence[0].id,'etik-rokok-kampus');
+    assert.match(input.evidence[0].location,/Pasal 19/);
+    return Response.json({choices:[{message:{content:JSON.stringify({
+      status:'answered',summary:{text:'Mahasiswa tidak boleh merokok atau memakai rokok elektrik di area kampus Telkom University.',evidence_ids:['etik-rokok-kampus']},
+      claims:[{statement:'Larangan berlaku di seluruh area kampus.',evidence_ids:['etik-rokok-kampus']}],requirements:[],missing_information:[],confirmation_question:''
+    })}}]});
+  };
+  const response = await run({query:smokingQuestion,domain:'auto',consent:true,internet:false},'campus-rule-smoke');
+  assert.equal(response.status,200);
+  const result = (await response.json()).result;
+  assert.equal(result.origin,'ai');
+  assert.equal(result.summary.evidenceIds[0],'etik-rokok-kampus');
 } finally {globalThis.fetch = realFetch;}
 const publicHost = 'https://baa.telkomuniversity.ac.id';
 const realPost = publicHost + '/petunjuk-teknis-registrasi';

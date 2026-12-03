@@ -30,6 +30,7 @@ const liveTopics = [
   ['beasiswa', /\b(beasiswa|scholarship|bantuan biaya|kip)\b/i, [studentHost,'telkomuniversity.ac.id']],
   ['konseling', /\b(konseling|psikolog|telkomedika|klinik|kesehatan)\b/i, [studentHost,'telkomuniversity.ac.id']],
   ['pelindungan data pribadi', /\b(foto|izin publikasi|privasi|data pribadi|uu pdp)\b/i, [techHost]],
+  ['rokok', /\b(merokok|rokok|vape|vaping|ktr)\b/i, [informaticsHost,'telkomuniversity.ac.id']],
   ['parkir', /\b(parkir|kendaraan|stiker|helm|telutizen|tsc)\b/i, [deskHost]],
   ['kalender', /\b(kalender|jadwal|prs|perwalian)\b/i, [academicHost]],
   ['pedoman akademik', /\b(sks|ips|ipk|masa studi|pedoman|yudisium|skripsi|tugas akhir|cumlaude|fast track|plagiat)\b/i, [academicHost,developmentHost]],

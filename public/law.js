@@ -185,8 +185,10 @@ export const legalSources = [
     'Kerangka regulasi kesehatan nasional. Baca bersama PP 28/2024 dan ketentuan spesifik layanan terkait.',[
       ['pasien','Pasal 276','Pasien berhak mendapat informasi kesehatan, penjelasan yang memadai, layanan sesuai kebutuhan medis, serta akses informasi dalam rekam medis. Hak menolak atau menyetujui tindakan tunduk pada pengecualian yang ditentukan pasal.','hak pasien rumah sakit rekam medis menolak informasi penjelasan persetujuan','https://peraturan.go.id/files/uu-no-17-tahun-2023.pdf#page=118']
     ]),
-  lawRecord('hukum-kesehatan-pp','PP 28/2024','Peraturan Pelaksanaan UU Kesehatan','Kesehatan dan jaminan sosial','294077/pp-no-28-tahun-2024','kesehatan pelaksanaan pasien rumah sakit tenaga kesehatan layanan',
-    'Peraturan pelaksanaan UU 17/2023. Gunakan bagian spesifik yang relevan dengan jenis pelayanan.'),
+  lawRecord('hukum-kesehatan-pp','PP 28/2024','Peraturan Pelaksanaan UU Kesehatan','Kesehatan dan jaminan sosial','294077/pp-no-28-tahun-2024','kesehatan pelaksanaan pasien rumah sakit tenaga kesehatan layanan kawasan tanpa rokok ktr merokok rokok tembakau',
+    'Peraturan pelaksanaan UU 17/2023, termasuk kawasan tanpa rokok dan ketentuan untuk tempat proses belajar mengajar.',[
+      ['ktr','Pasal 443 ayat (1)–(4)','Pemerintah daerah wajib menetapkan dan mengimplementasikan kawasan tanpa rokok melalui peraturan daerah. Tempat proses belajar mengajar termasuk kategorinya. Kewajiban menyediakan tempat khusus merokok untuk sebagian kawasan tidak mencakup tempat proses belajar mengajar.','kawasan tanpa rokok ktr tempat proses belajar mengajar universitas sekolah kampus rokok tempat khusus merokok','https://peraturan.bpk.go.id/Download/353434/PP%20Nomor%2028%20Tahun%202024.pdf#page=188']
+    ]),
   lawRecord('hukum-bpjs','UU 24/2011','Badan Penyelenggara Jaminan Sosial','Kesehatan dan jaminan sosial','39268/uu-','bpjs jaminan sosial iuran jkn kepesertaan',
     'Mengatur BPJS sebagai penyelenggara program jaminan sosial. Periksa aturan program untuk manfaat dan kepesertaan tertentu.',[
       ['daftar','Pasal 15','Pemberi kerja secara bertahap wajib mendaftarkan dirinya dan pekerjanya kepada BPJS sesuai program yang diikuti, serta memberikan data secara lengkap dan benar.','bpjs daftar pendaftaran wajib pemberi kerja perusahaan pekerja peserta','https://peraturan.bpk.go.id/Download/28701/UU%2024%20Tahun%202011.pdf#page=11']

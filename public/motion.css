@@ -261,7 +261,7 @@
   .claim-scopes .scope-option span { min-height: 44px; }
 }
 
-/* Real search feedback belongs to the evidence panel, separate from its content. */
+/* The orbit is shown only for actual search states, in a quiet inline strip. */
 .claim-evidence-flow > :is(#claim-scan-slot:empty, #claim-ai-results[hidden]) { display: none; }
 .claim-scan {
   display: flex;
@@ -269,40 +269,43 @@
   gap: 11px;
   min-width: 0;
   padding: 9px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  background: var(--lavender-soft);
-  color: var(--purple-dark);
+  border-radius: 10px;
+  background: #f4f1f7;
+  color: var(--ink);
 }
+.claim-scan:focus { outline: none; }
 .claim-scan-copy { flex: 1; min-width: 0; }
-.claim-scan-copy strong { font-size: .91rem; }
+.claim-scan-copy strong { font-size: .92rem; }
 .claim-scan-copy p { margin: 1px 0 0; color: var(--ink-secondary); font-size: .8rem; }
-.claim-scan-icon { flex: 0 0 52px; inline-size: 52px; max-block-size: 36px; overflow: visible; }
-.scan-page { fill: var(--white); stroke: currentColor; stroke-opacity: .43; }
-.scan-page-center { stroke-opacity: .76; }
-.scan-lens circle { fill: var(--lavender); }
+.claim-scan-icon { flex: 0 0 36px; inline-size: 36px; color: #52476a; overflow: visible; }
+.claim-scan-icon g { transform-origin: 20px 20px; }
 .claim-scan > .btn { flex: 0 0 auto; min-block-size: 44px; }
 @media (max-width: 500px) {
-  .claim-scan { display: grid; grid-template-columns: 46px minmax(0,1fr); gap: 0 9px; }
-  .claim-scan-icon { inline-size: 46px; }
+  .claim-scan { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 0 8px; }
+  .claim-scan-icon { inline-size: 34px; }
   .claim-scan > .btn { grid-column: 2; justify-self: end; margin-block-end: -4px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .claim-scan.is-sweeping .scan-lens { animation: claim-sweep 340ms var(--press-curve) both; }
-  .claim-scan[data-state="pending"] .scan-lens { animation: claim-pulse 1280ms var(--press-curve) infinite; }
-  .claim-evidence-flow:has(.claim-scan.is-sweeping) > :is(.quick-proof, .source-inspection) {
+  .claim-scan[data-state="pending"] .claim-orbit-front { animation: claim-orbit-spin 1800ms linear infinite; }
+  .claim-scan[data-state="pending"] .claim-orbit-back { animation: claim-orbit-spin 2600ms linear infinite reverse; }
+  .claim-scan.is-sweeping .claim-orbit-front { animation: claim-orbit-settle 620ms var(--press-curve) both; }
+  .claim-scan.is-sweeping .claim-orbit-back { animation: claim-orbit-settle-back 620ms var(--press-curve) both; }
+  .claim-evidence-flow:has(.claim-scan[data-state="found"].is-sweeping) > :is(.quick-proof, .source-inspection) {
     animation: claim-evidence-arrive 180ms var(--press-curve) both;
   }
 }
-@keyframes claim-sweep {
-  0% { opacity: .66; transform: translateX(-24px); }
-  100% { opacity: 1; transform: translateX(0); }
+@keyframes claim-orbit-spin {
+  to { transform: rotate(360deg); }
 }
-@keyframes claim-pulse {
-  0%, 100% { opacity: .82; transform: translate(0, 0); }
-  45%, 58% { opacity: 1; transform: translate(-12px, -7px); }
+@keyframes claim-orbit-settle {
+  from { transform: rotate(-68deg) scale(.83); opacity: .52; }
+  to { transform: rotate(0) scale(1); opacity: 1; }
+}
+@keyframes claim-orbit-settle-back {
+  from { transform: rotate(52deg) scale(.9); opacity: .65; }
+  to { transform: rotate(0) scale(1); opacity: 1; }
 }
 @keyframes claim-evidence-arrive {
-  0% { opacity: .85; transform: translateY(4px); }
-  100% { opacity: 1; transform: translateY(0); }
+  from { opacity: .85; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }

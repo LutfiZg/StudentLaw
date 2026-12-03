@@ -1,6 +1,6 @@
 import {official,mergeCatalogue} from '../public/catalogue.js';
 
-const knowledgeRevision = 'studentlaw-2026-12-03-r6';
+const knowledgeRevision = 'studentlaw-2026-12-03-r7';
 
 export async function readKnowledge(db,published = []) {
   if (!db) return {items:mergeCatalogue(official,published),origin:'bundle'};
