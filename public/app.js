@@ -98,7 +98,7 @@ function createSession() {
     query:'', domain:'auto', scope:'', study:'', period:'', sourceIds:[], primary:'', selected:'', reason:'', recipient:'',
     draft:'', reviewed:false, started:false, active:'evidence', aiResult:null,
     aiLoading:false, aiError:'', confirmMessage:'', contextDirty:false, consent:false, formError:'',formErrorField:'',
-    internet:true, webSources:[], inspected:false, draftFields:null, received:{answer:'',source:'',date:''}
+    internet:true, webSources:[], inspected:false, comparisonReturn:null, searchReceipt:null, draftFields:null, received:{answer:'',source:'',date:''}
   };
 }
 
@@ -483,8 +483,12 @@ function startTopic(index) {
   focusClaimPanel();
 }
 
-function inspectSource(id) {
+function inspectSource(id, trigger) {
   if (!sources().some(item=>item.id===id)) return;
+  if (session.active === 'compare') {
+    const details = [...document.querySelectorAll('#claim-panel details')].map(element=>element.open);
+    session.comparisonReturn = {id, offset:trigger.getBoundingClientRect().top, details};
+  }
   session.primary = id;
   session.inspected = true;
   setTab('evidence',true);
@@ -501,7 +505,7 @@ function openSource(id) {
     invalidate({draft:true});
     if (session.selected && !next.includes(session.selected)) { session.selected = ''; session.reason = ''; }
   }
-  Object.assign(session,{sourceIds:next,primary:id,started:true,active:'evidence',inspected:true});
+  Object.assign(session,{sourceIds:next,primary:id,started:true,active:'evidence',inspected:true,comparisonReturn:null,searchReceipt:null});
   nav(sessionPath);
 }
 
@@ -640,8 +644,35 @@ function webPanel(result) {
     </section>`;
 }
 
+function claimScan() {
+  const receipt = session.searchReceipt;
+  const pending = session.aiLoading;
+  const failed = Boolean(session.aiError);
+  const completed = Boolean(session.aiResult);
+  const count = receipt?.count ?? 0;
+  if (!pending && !failed && !completed && (!count || session.inspected)) return '';
+  const sweep = !pending && receipt?.sweep;
+  if (!pending && receipt) receipt.sweep = false;
+  const state = pending?'pending':failed?'failed':completed?'complete':'found';
+  const label = pending ? 'Analisis AI sedang berjalan' : failed ? 'Analisis AI belum berhasil' : completed ? 'Hasil analisis tersedia' : `${count} rujukan katalog siap diperiksa`;
+  const detail = pending || failed || completed
+    ? count ? 'Rujukan katalog di bawah bisa langsung dibuka.' : 'Tidak ada rujukan katalog dalam pencarian ini.'
+    : 'Buka publikasi untuk memeriksa bunyi dan cakupan aturan.';
+  return `<div class="claim-scan${sweep?' is-sweeping':''}" data-state="${state}">
+    <svg class="claim-scan-icon" viewBox="0 0 58 40" aria-hidden="true" focusable="false" fill="none">
+      <rect class="scan-page scan-page-left" x="3" y="12" width="18" height="23" rx="4"/>
+      <rect class="scan-page scan-page-right" x="36" y="12" width="18" height="23" rx="4"/>
+      <rect class="scan-page scan-page-center" x="18" y="5" width="22" height="29" rx="4"/>
+      <path d="M24 13h10m-10 5h10m-10 5h6" stroke="currentColor" stroke-opacity=".42" stroke-width="1.5" stroke-linecap="round"/>
+      <g class="scan-lens" stroke="currentColor" stroke-width="1.7"><circle cx="39" cy="28" r="6.2"/><path d="m44 33 4 4" stroke-linecap="round"/></g>
+    </svg>
+    <div class="claim-scan-copy" role="status"><strong>${label}</strong><p>${detail}</p></div>
+    ${pending ? '<button class="btn btn-quiet" type="button" data-action="cancel-ai">Batalkan AI</button>' :
+      completed || failed ? `<button class="btn btn-quiet" type="button" data-action="jump-ai">${failed?'Lihat kendala':'Lihat hasil AI'}</button>` : ''}
+  </div>`;
+}
+
 function aiAnswer() {
-  if (session.aiLoading) return `<div class="surface ai-progress"><span class="spinner" aria-hidden="true"></span><div role="status"><strong>Sedang memeriksa rujukan</strong><p class="small muted">Mencari bukti dari katalog${session.internet && data.internet?' dan situs penerbit':''}, lalu menyusun dasar informasi.</p></div><button class="btn btn-quiet" type="button" data-action="cancel-ai">Batalkan</button></div>`;
   if (session.aiError) return `<div class="callout amber" id="ai-outcome" tabindex="-1" role="alert">${esc(session.aiError)}</div>`;
   const result = session.aiResult;
   if (!result) return '';
@@ -675,23 +706,25 @@ function glossary(item) {
 }
 
 function evidence() {
+  if (session.contextDirty && session.started && !session.inspected) return `<article class="surface stack"><h2>Perbarui hasil penelusuran</h2><p>Pertanyaan atau konteks sudah berubah. Cari sumber lagi agar hasilnya sesuai dengan isian terbaru.</p><button type="button" class="btn btn-secondary" data-action="edit-claim">Kembali ke pertanyaan</button></article>`;
   const item = currentSource();
   const domain = claimDomain(session.domain,[session.query,session.scope].join(' '));
-  const lead = session.started && !session.aiResult && session.query ?
-    selectEvidence(sourcesForDomain(sourcePool(),domain),session.query,session.sourceIds,session)[0] : null;
-  if (session.contextDirty && session.started && !session.inspected) return `<article class="surface stack"><h2>Perbarui hasil penelusuran</h2><p>Pertanyaan atau konteks sudah berubah. Cari sumber lagi agar hasilnya sesuai dengan isian terbaru.</p><button type="button" class="btn btn-secondary" data-action="edit-claim">Kembali ke pertanyaan</button></article>`;
+  const lead = session.started && !session.inspected && session.query ?
+    selectEvidence(sourcesForDomain(data.items,domain),session.query,session.sourceIds,session)[0] : null;
+  const leadInCurrent = Boolean(lead && lead.sourceId === item?.id);
   const keyDetails = lead ? [lead.title,lead.version].filter(Boolean).map(esc).join(' · ') : '';
-  const quickProof = lead ? `<section class="surface stack quick-proof" id="quick-proof" tabindex="-1"><div><h2>Ringkasan rujukan</h2><p class="meta">${keyDetails}</p></div>${proof(lead,{url:lead.url})}</section>` : '';
-  const answer = aiAnswer() + quickProof;
-  const internet = session.aiResult ? webPanel(session.aiResult) : '';
-  if (!item) return `<div class="stack">${answer}${internet}${session.aiLoading || session.aiResult ? '' : session.started ?
+  const quickProof = lead && !leadInCurrent ? `<section class="surface stack quick-proof" id="quick-proof" tabindex="-1"><div><h2>Cuplikan terkait</h2><p class="meta">${keyDetails}</p></div>${proof(lead,{url:lead.url})}</section>` : '';
+  const ai = claimAiResults();
+  const scan = `<div id="claim-scan-slot">${claimScan()}</div>`;
+  if (!item) return `<div class="stack claim-evidence-flow">${scan}${quickProof}${session.started ?
     `<article class="surface stack">${stateBadge('absent')}<h2>Hasil penelusuran</h2><p>Katalog belum menemukan rujukan untuk pertanyaan ini.</p>
       <section class="callout amber kt-missing">${stateBadge('unresolved')}<h3>Informasi yang belum jelas</h3><p>Cakupan, waktu berlaku, atau prosedur yang menjawab pertanyaan masih perlu diperiksa.</p></section>
       <div class="actions"><a href="/informasi" class="btn btn-secondary">Cari lagi di katalog</a><button type="button" class="btn btn-secondary" data-action="tab" data-tab="confirm">Susun pertanyaan dari catatan</button></div></article>` :
     empty('Mulai dari pertanyaan atau sumber','Masukkan pertanyaan atau buka satu dokumen dari portal.',
-      '<a href="/informasi" class="btn btn-secondary">Jelajahi sumber</a>', 'file')}</div>`;
+      '<a href="/informasi" class="btn btn-secondary">Jelajahi sumber</a>', 'file')}${ai}</div>`;
   const entries = sourceEvidence(item);
-  const primaryProof = entries.find(entry=>entry.kind === 'Kutipan sumber') || entries[0];
+  const matchingQuote = leadInCurrent && entries.find(entry=>entry.id === lead.id && entry.kind === 'Kutipan sumber');
+  const primaryProof = matchingQuote || entries.find(entry=>entry.kind === 'Kutipan sumber') || entries[0];
   const source = `<article class="surface stack source-inspection"><div><div class="badge-row">${stateBadge(entries.length?'available':'unreadable')}${badge(evidenceOrigin(item.origin || data.origin),'gray')}</div>
     <h2 id="source-evidence-title" tabindex="-1">${esc(item.title)}</h2><p class="muted">${esc(item.publisher)} · ${present(item.scope)}</p></div>
     ${sources().length > 1 ? `<label class="field"><span>Rujukan yang diperiksa</span><select data-change="primary">${sources().map(row => `<option value="${esc(row.id)}"${row.id === item.id ? ' selected' : ''}>${esc(row.title)}</option>`).join('')}</select></label>` : ''}
@@ -703,11 +736,26 @@ function evidence() {
     ${entries.filter(entry=>entry!==primaryProof).map(entry => `<details class="ai-source"><summary>${esc(entry.location)}</summary>${sourceDetails({...entry,origin:item.origin || data.origin},item)}</details>`).join('')}
     <div class="actions">${sourceLink(item)}${item.guideUrl ? external(item.guideUrl,'Baca versi web') : ''}
     ${item.gap?'<button class="btn btn-secondary" type="button" data-action="tab" data-tab="confirm">Susun pertanyaan dari catatan</button>':''}
-    ${sources().length>1?`<button class="btn btn-secondary" type="button" data-action="tab" data-tab="compare">Kembali ke Banding Konteks</button>`:''}</div>
+    ${sources().length>1?`<button class="btn btn-secondary" type="button" data-action="return-compare">Kembali ke Banding Konteks</button>`:''}</div>
     <details class="note-details"><summary>Metadata sumber</summary>${metadata(item)}</details>${glossary(item)}
     </article>`;
-  return `<div class="stack">${session.inspected ? source + answer : answer + source}${internet}</div>`;
+  return `<div class="stack claim-evidence-flow">${scan}${session.inspected ? source : quickProof + source}${ai}</div>`;
 }
+
+function claimAiResults() {
+  const content = aiAnswer() + (session.aiResult ? webPanel(session.aiResult) : '');
+  return `<div id="claim-ai-results" class="stack"${content?'':' hidden'}>${content}</div>`;
+}
+
+function refreshClaimAiResults(focusOutcome) {
+  const scan = document.getElementById('claim-scan-slot');
+  const results = document.getElementById('claim-ai-results');
+  if (!scan || !results) return;
+  scan.innerHTML = claimScan();
+  results.outerHTML = claimAiResults();
+  if (focusOutcome) document.getElementById('ai-outcome')?.focus({preventScroll:true});
+}
+
 function contextMatch(value, context, period = false) {
   if (!value || !context) return '';
   const a = value.toLowerCase();
@@ -1002,7 +1050,7 @@ function focusClaimPanel() {
   scrollTarget(panel,'start');
 }
 
-function setTab(tab, fromPanel = false) {
+function setTab(tab, fromPanel = false, restore = null) {
   if (!Object.hasOwn(tabs,tab)) return;
   if (tab===session.active) {
     if (fromPanel) { updateClaimPanel(); focusClaimPanel(); }
@@ -1020,6 +1068,16 @@ function setTab(tab, fromPanel = false) {
     tabButton.tabIndex = active ? 0 : -1;
   }
   updateClaimPanel(fromPanel ? '' : 'tab-' + tab);
+  if (restore) {
+    const trigger = [...panel.querySelectorAll('[data-action="inspect"]')].find(button=>button.dataset.id === restore.id);
+    if (trigger) {
+      [...panel.querySelectorAll('details')].forEach((element,index)=>{element.open = Boolean(restore.details[index]);});
+      trigger.focus({preventScroll:true});
+      const top = window.scrollY + trigger.getBoundingClientRect().top - restore.offset;
+      window.scrollTo({top,behavior:'instant'});
+      return;
+    }
+  }
   movePanel(panel.querySelector('h2'));
   if (fromPanel) focusClaimPanel();
 }
@@ -1045,7 +1103,7 @@ async function analyze() {
     sourceIds:session.sourceIds,consent:true,internet:session.internet && data.internet};
   Object.assign(session,{aiLoading:true,aiError:'',aiResult:null,reviewed:false,confirmMessage:'',inspected:false});
   render('tab-evidence');
-  scrollTarget(document.getElementById('claim-panel'),'nearest');
+  scrollTarget(document.getElementById('claim-panel'),'start');
   try {
     const output = await api('/api/analyze',payload,aiController.signal);
     if (id === runId) {
@@ -1063,9 +1121,7 @@ async function analyze() {
       session.aiLoading = false;
       if (route().path === sessionPath) {
         const wasWaiting = document.activeElement?.id === 'tab-evidence' || document.activeElement?.dataset.action === 'cancel-ai';
-        if (session.active === 'evidence' || !document.activeElement?.closest('#claim-panel')) {
-          updateClaimPanel(wasWaiting && session.active === 'evidence' ? 'ai-outcome' : '');
-        }
+        if (session.active === 'evidence') refreshClaimAiResults(wasWaiting);
         const button = document.querySelector('[data-form="claim"] button[value="ai"]');
         if (button) {
           button.disabled = false;
@@ -1182,13 +1238,31 @@ document.addEventListener('click', event => {
         nav(sessionPath);
         break;
       }
+      case 'jump-ai': {
+        const outcome = document.getElementById('ai-outcome');
+        outcome?.focus({preventScroll:true});
+        scrollTarget(outcome,'start');
+        break;
+      }
       case 'cancel-ai':
         invalidate();
-        render('tab-evidence');
-        toast('Analisis dibatalkan. Rujukan tetap tersedia.');
+        refreshClaimAiResults(false);
+        document.getElementById('tab-evidence')?.focus({preventScroll:true});
+        const button = document.querySelector('[data-form="claim"] button[value="ai"]');
+        if (button) {
+          button.disabled = false;
+          button.lastChild.textContent = ' Jalankan analisis AI';
+        }
+        toast('Analisis dibatalkan. Rujukan katalog tetap tersedia.');
         break;
       case 'source': openSource(id); break;
-      case 'inspect': inspectSource(id); break;
+      case 'inspect': inspectSource(id,control); break;
+      case 'return-compare': {
+        const position = session.comparisonReturn;
+        session.comparisonReturn = null;
+        setTab('compare',true,position);
+        break;
+      }
       case 'web-source': {
         const found = session.webSources.find(item=>item.id===id && item.state==='ok');
         if (!found) break;
@@ -1342,16 +1416,18 @@ document.addEventListener('submit', event => {
         return;
       }
       const domain = claimDomain(session.domain,[query,scope].join(' '));
-      const matched = query ? findSources(sourcesForDomain(sourcePool(),domain),query) : sources();
+      const candidates = sourcePool().filter(item=>intent !== 'search' || item.origin !== 'internet');
+      const matched = query ? findSources(sourcesForDomain(candidates,domain),query) : sources();
       const manual = sources().filter(item => matched.some(entry => item.id === entry.id));
       const ordered = intent === 'ai' && !session.contextDirty ? [...manual,...matched.filter(item => !manual.includes(item))] : matched;
       const ids = ordered.slice(0,2).map(item => item.id);
       if ((intent === 'search' && (session.aiResult || session.aiLoading || session.aiError)) || ids.join() !== session.sourceIds.join() || session.contextDirty) {
-        invalidate({draft:true});
+        invalidate({draft:true,web:intent==='search'});
         if (ids.join() !== session.sourceIds.join()) { session.selected = ''; session.reason = ''; }
       }
       Object.assign(session,{query,scope,study,period,sourceIds:ids,contextDirty:false,formError:'',inspected:false,
-        formErrorField:'',primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence'});
+        formErrorField:'',primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence',
+        searchReceipt:{count:ids.length,sweep:intent==='search'},comparisonReturn:null});
       if (session.recipient && !session.draft) session.draft = makeDraft();
       if (intent === 'ai') analyze();
       else {
@@ -1368,7 +1444,7 @@ document.addEventListener('submit', event => {
         const result = session.aiResult;
         invalidate({draft:true});
         session.aiResult = result;
-        Object.assign(session,{sourceIds:[a,b],primary:a,selected:'',reason:'',started:true});
+        Object.assign(session,{sourceIds:[a,b],primary:a,selected:'',reason:'',started:true,comparisonReturn:null,searchReceipt:null});
         if (session.recipient) session.draft = makeDraft();
       }
       updateClaimPanel();

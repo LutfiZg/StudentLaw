@@ -1,5 +1,6 @@
 import {enrichCatalogue} from './sources.js';
 import {legalSources,legalServices} from './law.js';
+import {practicalSources} from './coverage.js';
 
 export const categories = ['Berita', 'Pengumuman', 'Panduan', 'Peraturan'];
 
@@ -100,6 +101,7 @@ const academicCatalogue = enrichCatalogue(baseCatalogue);
 const pdpOriginal = academicCatalogue.find(item=>item.id==='uu-pdp');
 export const official = [
   ...academicCatalogue.filter(item=>item.id!=='uu-pdp'),
+  ...practicalSources,
   ...legalSources.map(item=>item.id==='uu-pdp' ? {...item,evidence:[...pdpOriginal.evidence,...item.evidence.filter(row=>row.id!=='uu-pdp-dasar')]} : item)
 ];
 

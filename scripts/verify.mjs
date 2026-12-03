@@ -61,6 +61,31 @@ const cases = [
   ['Apakah polisi harus membolehkan pendampingan advokat saat diperiksa?','hukum-kuhap-hak'],
   ['Apakah helm SNI wajib untuk penumpang?','hukum-lalin-helm']
 ];
+const practicalQueries = [
+  ['KSM belum berlaku padahal BPP lunas','ksm-belum-berlaku'],
+  ['Cara pengajuan penundaan pembayaran BPP','penundaan-bpp-panduan'],
+  ['Bagaimana mengajukan ujian susulan UTS karena sakit?','ujian-susulan-bpa'],
+  ['Apakah KIP Kuliah bisa didaftarkan sebagai mahasiswa aktif yang sudah kuliah?','kip-kuliah-faq-pendaftar'],
+  ['Magang MBKM eksternal, apakah perlu persetujuan Kaprodi untuk konversi SKS?','mbkm-ekivalensi-bpa'],
+  ['Berapa durasi WRAP Internship dan konversi SKS?','wrap-internship-bpa'],
+  ['Bagaimana meminta salinan atau hapus data pribadi akun di situs Telkom University?','privasi-hak-akun-web-telu'],
+  ['Bagaimana cara lapor pengaduan konsumen marketplace ke SIMPKTN?','pengaduan-marketplace-simpktn'],
+  ['Apakah BPSK menyelesaikan sengketa konsumen melalui mediasi?','permendag-bpsk-2020'],
+  ['Akomodasi yang layak bagi mahasiswa penyandang disabilitas','aturan-akomodasi-disabilitas-2023']
+];
+for (const [query,id] of practicalQueries) {
+  const pool = sourcesForDomain(official,claimDomain('auto',query));
+  const source = findSources(pool,query)[0];
+  assert.equal(source?.id,id,query);
+  assert.equal(selectEvidence(pool,query)[0]?.sourceId,id,query);
+  assert.equal(source.checked,'2026-12-03');
+  assert.equal(new URL(source.url).protocol,'https:');
+  assert.ok(source.gap);
+  assert.ok(source.serviceIds.length && source.serviceIds.every(serviceId=>services.some(service=>service.id===serviceId)));
+}
+assert.equal(findSources(official,'Permendag 72/2020')[0]?.id,'permendag-bpsk-2020');
+assert.equal(findSources(official,'Permendikbudristek 48/2023')[0]?.id,'aturan-akomodasi-disabilitas-2023');
+
 const law = sourcesForDomain(official,'law');
 const evidenceIds = official.flatMap(source=>source.evidence?.map(row=>row.id) ?? []);
 assert.ok(law.length >= 50);
