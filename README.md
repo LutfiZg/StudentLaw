@@ -1,6 +1,6 @@
 # StudentLaw
 
-Portal informasi mahasiswa dan pustaka hukum Indonesia berbasis sumber resmi. [Buka StudentLaw](https://studentlaw-kampus.earthyburl16.chatgpt.site/). Rujukan awal mencakup peraturan, jadwal, panduan, berita, dan kanal layanan. Setiap rujukan menampilkan penerbit, cakupan, versi, tanggal apabila diketahui, serta tautan asli. Substansi diringkas dengan lokasi pasal atau bagian.
+Portal informasi mahasiswa dan pustaka hukum Indonesia berbasis sumber resmi. [Buka StudentLaw](https://studentlaw-kampus.netlify.app/). Rujukan awal mencakup peraturan, jadwal, panduan, berita, dan kanal layanan. Setiap rujukan menampilkan penerbit, cakupan, versi, tanggal apabila diketahui, serta tautan asli. Substansi diringkas dengan lokasi pasal atau bagian.
 
 ## Menjalankan aplikasi
 
@@ -14,11 +14,20 @@ Salin `.env.example` ke `.env` jika perlu menguji konfigurasi server. Jalankan `
 
 `npm run check` menguji pencarian, pembatasan akses, pengelolaan versi, status rujukan, dan kontrak analisis. `npm run build` membuat bundel aplikasi dan Netlify Functions.
 
+## Cek alur Telusur Claim
+
+Buka [Telusur Claim](https://studentlaw-kampus.netlify.app/telusur-claim) dan jalankan pemeriksaan berikut di layar HP dan desktop:
+
+1. Dari katalog, buka publikasi asli. Dari Telusur Claim, jalankan **Cari sumber resmi** tanpa login atau persetujuan AI.
+2. Pilih **Cuti semester awal**. Bandingkan cakupan/fakultas dan periode tanpa pilihan A/B otomatis. Buka **Periksa bukti B**, cek syarat dan cuplikan beserta lokasi sumber, lalu kembali ke **Banding konteks**. Pilihan yang sudah dibuat dan alasannya harus tetap ada.
+3. Buka **Bantuan konfirmasi**, pilih pihak yang dituju dan edit draf. Gunakan **Tinjau pesan**; penyalinan hanya diaktifkan setelah peninjauan ditandai. StudentLaw tidak mengirim pesan.
+4. Ubah pertanyaan setelah melakukan pencarian. Hasil lama tidak boleh muncul sebagai jawaban untuk isian baru. Bila AI tidak siap atau gagal, tautan publikasi dan pencarian katalog tetap tersedia.
+
 ## Analisis dan privasi
 
 Atur `AI_ENABLED`, `AI_API_URL`, `AI_API_KEY`, dan `AI_MODEL` di lingkungan server. Kunci harus berupa secret server. Untuk mengizinkan penggunaan AI oleh tamu, atur `AI_GUEST_ENABLED=true` dan rahasia `AI_QUOTA_SECRET`. Konfigurasi yang didukung memakai endpoint Chat Completions standar dan model yang ditetapkan di `AI_MODEL`. Jangan letakkan secret di repositori, log, atau kode yang dimuat browser.
 
-Analisis hanya dimulai sesudah pengguna menyetujui pengiriman pertanyaan, konteks minimum, dan bukti ke penyedia AI. Hasil mengikuti kontrak KT1–KT3 beserta ID bukti yang divalidasi server. Rujukan terkurasi diambil dari Netlify DB (Postgres), dengan katalog bawaan sebagai pemulihan jika penyimpanan belum tersedia. Basis data awal diisi idempoten setelah migrasi schema. Jawaban tanpa bukti dapat dihentikan sebelum memanggil penyedia. Setiap ID rujukan yang dikembalikan model harus cocok dengan bukti server. Batas permintaan memakai penghitung tanpa menyimpan pertanyaan. Catatan, pilihan sumber, jawaban konfirmasi, dan draf berada di memori halaman.
+Pencarian sumber adalah tindakan utama; analisis AI merupakan pilihan tambahan. Analisis hanya dimulai sesudah pengguna menyetujui pengiriman pertanyaan, konteks minimum, dan bukti ke penyedia AI. Hasil mengikuti kontrak KT1–KT3 beserta ID bukti yang divalidasi server. Rujukan terkurasi diambil dari Netlify DB (Postgres), dengan katalog bawaan sebagai pemulihan jika penyimpanan belum tersedia. Basis data awal diisi idempoten setelah migrasi schema. Jawaban tanpa bukti dapat dihentikan sebelum memanggil penyedia. Setiap ID rujukan yang dikembalikan model harus cocok dengan bukti server. Batas permintaan memakai penghitung tanpa menyimpan pertanyaan. Catatan, pilihan sumber, jawaban konfirmasi, dan draf berada di memori halaman.
 
 Pencarian web opsional dapat diatur melalui `AI_INTERNET_ENABLED`. Server hanya mengirim kata kunci topik yang sudah ditentukan ke situs resmi yang diizinkan. Publikasi ditemukan melalui pencarian WordPress dan diperiksa menggunakan data publikasi atau laman aslinya. Temuan baru berstatus perlu ditinjau, dapat diperbandingkan dalam sesi, dan dapat dijadikan draf kurasi oleh editor. Situs yang tidak dapat diakses ditandai pada panel penelusuran.
 
@@ -33,7 +42,7 @@ Foto kampus bersumber dari Wikimedia Commons. Halaman **Kredit foto** menautkan 
 ## Login Google
 
 Buat OAuth Client ID bertipe Web application di Google Auth Platform. Daftarkan persis alamat callback produksi
-`https://studentlaw-kampus.earthyburl16.chatgpt.site/auth/google/callback` sebagai Authorized redirect URI.
+`https://studentlaw-kampus.netlify.app/auth/google/callback` sebagai Authorized redirect URI.
 Siapkan consent screen dan test users di Google jika aplikasi masih berstatus Testing.
 
 Atur `GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI`, `GOOGLE_CLIENT_SECRET`, dan `GOOGLE_SESSION_SECRET` pada server.

@@ -82,7 +82,6 @@ let footerContent = '';
 const entryFlow = {request:'',error:''};
 let renderedPath = '';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const narrowComparison = matchMedia('(max-width: 680px)');
 let toastTimer;
 let runId = 0;
 let session = createSession();
@@ -98,7 +97,7 @@ function createSession() {
   return {
     query:'', domain:'auto', scope:'', study:'', period:'', sourceIds:[], primary:'', selected:'', reason:'', recipient:'',
     draft:'', reviewed:false, started:false, active:'evidence', aiResult:null,
-    aiLoading:false, aiError:'', confirmMessage:'', contextDirty:false, consent:false, formError:'',
+    aiLoading:false, aiError:'', confirmMessage:'', contextDirty:false, consent:false, formError:'',formErrorField:'',
     internet:true, webSources:[], inspected:false, draftFields:null, received:{answer:'',source:'',date:''}
   };
 }
@@ -182,8 +181,7 @@ async function enterPortal() {
   if (role!=='tamu' && !Object.hasOwn(roles,role)) { nav('/masuk',true); return; }
   entryFlow.request = signature;
   entryFlow.error = '';
-  const minimum = reduceMotion.matches ? 0 : 820;
-  await Promise.all([catalogueReady,new Promise(resolve=>setTimeout(resolve,minimum))]);
+  await catalogueReady;
   const current = route();
   if (current.path!=='/masuk/lanjut' || current.params.toString()!==signature) return;
   const destination = accessDestination(role,params.get('tujuan'),data.identity,data.role);
@@ -197,7 +195,7 @@ async function enterPortal() {
 function invalidate({draft = false, web = false} = {}) {
   runId += 1;
   aiController?.abort();
-  Object.assign(session, {reviewed:false, aiResult:null, aiLoading:false, aiError:'', confirmMessage:'', formError:''});
+  Object.assign(session, {reviewed:false, aiResult:null, aiLoading:false, aiError:'', confirmMessage:'', formError:'',formErrorField:''});
   if (draft) { session.draft = ''; session.draftFields = null; }
   if (web) { session.webSources = []; session.sourceIds = session.sourceIds.filter(id=>!id.startsWith('internet-')); }
 }
@@ -526,9 +524,9 @@ function claim() {
   const suggested = exampleChecks.map((topic,index)=>({...topic,index})).filter(topic=>session.domain==='auto' || (topic.domain || 'campus')===session.domain);
   const activeTabIndex = Math.max(0, Object.keys(tabs).indexOf(session.active));
 
-  const aiNotice = data.ai ? `<div class="consent-box"><label class="checkline"><input type="checkbox" id="ai-consent" name="consent" data-change="consent"${session.consent?' checked':''}><span>Izinkan pengiriman pertanyaan, konteks, dan rujukan untuk dianalisis oleh AI.</span></label>
+  const aiNotice = data.ai ? `<div class="consent-box"><label class="checkline"><input type="checkbox" id="ai-consent" name="consent" data-change="consent"${session.formErrorField==='ai-consent'?' aria-invalid="true" aria-describedby="claim-form-error"':''}${session.consent?' checked':''}><span>Izinkan pengiriman pertanyaan, konteks, dan rujukan untuk dianalisis oleh AI.</span></label>
           ${data.internet ? `<label class="checkline"><input type="checkbox" name="internet" data-change="internet"${session.internet?' checked':''}><span>Periksa juga situs resmi. StudentLaw memakai kata kunci topik atau tautan peraturan.</span></label>` : ''}<a class="link" href="/privasi">Rincian privasi</a></div>`
-    : data.aiState === 'auth_required' && data.authReady ? `<div class="consent-box ai-notice"><p class="small">Masuk dengan Google untuk menggunakan Analisis dengan AI, atau langsung tekan <em>Cari sumber</em>.</p><a class="btn btn-secondary" href="/masuk?peran=mahasiswa">Masuk dengan Google</a></div>` : '';
+    : data.aiState === 'auth_required' && data.authReady ? `<div class="consent-box ai-notice"><p class="small">Cari sumber bisa digunakan tanpa akun. Masuk dengan Google hanya diperlukan untuk analisis AI.</p><a class="link" href="/masuk?peran=mahasiswa">Masuk dengan Google</a></div>` : '';
 
   return `<div class="wrap page claim-page">
     <header class="claim-banner"><div class="heading-inline">${iBlock('spark')}<div><h1>Telusur Claim</h1><p>Periksa klaim kampus atau pertanyaan hukum Indonesia dengan rujukan yang bisa kamu buka.</p></div></div></header>
@@ -537,7 +535,7 @@ function claim() {
       <form class="surface stack claim-entry" data-form="claim" novalidate>
         ${session.formError ? `<div class="callout amber small" id="claim-form-error" role="alert" tabindex="-1">${esc(session.formError)}</div>` : ''}
         <fieldset class="claim-scopes"><legend>Cakupan pertanyaan</legend><div>${Object.entries(scopeLabels).map(([key,label])=>`<label class="scope-option"><input type="radio" name="domain" value="${key}" data-change="domain"${key===session.domain?' checked':''}><span>${label}</span></label>`).join('')}</div></fieldset>
-        <div class="field"><label for="query">Pertanyaan atau klaim</label><textarea name="query" id="query" maxlength="600" aria-describedby="query-hint${session.formError?' claim-form-error':''}" ${session.formError?'aria-invalid="true"':''} placeholder="${law?'Contoh: Apakah barang rusak dari marketplace boleh ditukar?':'Contoh: Apakah mahasiswa semester pertama boleh mengajukan cuti?'}">${esc(session.query)}</textarea>
+        <div class="field"><label for="query">Pertanyaan atau klaim</label><textarea name="query" id="query" maxlength="600" aria-describedby="query-hint${session.formErrorField==='query'?' claim-form-error':''}" ${session.formErrorField==='query'?'aria-invalid="true"':''} placeholder="${law?'Contoh: Apakah barang rusak dari marketplace boleh ditukar?':'Contoh: Apakah mahasiswa semester pertama boleh mengajukan cuti?'}">${esc(session.query)}</textarea>
         <small id="query-hint">Tulis tanpa nama, NIM, nomor kontak, atau keterangan pribadi.</small></div>
         ${!session.started ? `<div class="suggested suggested-checks"><span>Contoh</span>${suggested.slice(0,3).map(topic=>`<button type="button" class="chip" data-action="topic" data-index="${topic.index}">${esc(topic.label)}</button>`).join('')}</div>
           ${suggested.length>3 ? `<details class="note-details claim-examples"><summary>Contoh lainnya</summary><div class="suggested suggested-checks">${suggested.slice(3).map(topic=>`<button type="button" class="chip" data-action="topic" data-index="${topic.index}">${esc(topic.label)}</button>`).join('')}</div></details>`:''}` : ''}
@@ -546,11 +544,14 @@ function claim() {
           <label class="field"><span>${law?'Tanggal atau waktu kejadian':'Periode akademik atau waktu kejadian'}</span><input name="period" maxlength="40" placeholder="${law?'Contoh: November 2026':'Contoh: Ganjil 2026/2027'}" value="${esc(session.period)}"></label>
           <label class="field"><span>${law?'Tahap atau konteks umum':'Jenjang, semester, atau tahap'}</span><input name="study" maxlength="70" placeholder="${law?'Contoh: Barang sudah diterima':'Contoh: S1 semester pertama'}" value="${esc(session.study)}"></label></div>
         </details>
-        ${aiNotice}
         <div class="actions">
-          ${data.ai ? `<button class="btn btn-primary" type="submit" name="intent" value="ai"${session.aiLoading?' disabled':''}>${icon('spark')} ${session.aiLoading?'Menganalisis…':'Analisis dengan AI'}</button>` : ''}
-          <button class="btn ${data.ai?'btn-secondary':'btn-primary'}" type="submit" name="intent" value="search">${icon('search')} Cari sumber</button>
+          <button class="btn btn-primary" type="submit" name="intent" value="search">${icon('search')} Cari sumber resmi</button>
         </div>
+        ${data.ai ? `<details class="note-details claim-ai"${session.formErrorField==='ai-consent'?' open':''}>
+          <summary>Analisis dengan AI <span class="meta">Opsional</span></summary>
+          ${aiNotice}
+          <button class="btn btn-secondary" type="submit" name="intent" value="ai"${session.aiLoading?' disabled':''}>${icon('spark')} ${session.aiLoading?'Menganalisis…':'Jalankan analisis AI'}</button>
+        </details>` : aiNotice}
       </form>
       ${session.started ? '</details>' : ''}
       <div class="claim-tools">
@@ -678,6 +679,7 @@ function evidence() {
   const domain = claimDomain(session.domain,[session.query,session.scope].join(' '));
   const lead = session.started && !session.aiResult && session.query ?
     selectEvidence(sourcesForDomain(sourcePool(),domain),session.query,session.sourceIds,session)[0] : null;
+  if (session.contextDirty && session.started && !session.inspected) return `<article class="surface stack"><h2>Perbarui hasil penelusuran</h2><p>Pertanyaan atau konteks sudah berubah. Cari sumber lagi agar hasilnya sesuai dengan isian terbaru.</p><button type="button" class="btn btn-secondary" data-action="edit-claim">Kembali ke pertanyaan</button></article>`;
   const keyDetails = lead ? [lead.title,lead.version].filter(Boolean).map(esc).join(' · ') : '';
   const quickProof = lead ? `<section class="surface stack quick-proof" id="quick-proof" tabindex="-1"><div><h2>Ringkasan rujukan</h2><p class="meta">${keyDetails}</p></div>${proof(lead,{url:lead.url})}</section>` : '';
   const answer = aiAnswer() + quickProof;
@@ -689,14 +691,16 @@ function evidence() {
     empty('Mulai dari pertanyaan atau sumber','Masukkan pertanyaan atau buka satu dokumen dari portal.',
       '<a href="/informasi" class="btn btn-secondary">Jelajahi sumber</a>', 'file')}</div>`;
   const entries = sourceEvidence(item);
+  const primaryProof = entries.find(entry=>entry.kind === 'Kutipan sumber') || entries[0];
   const source = `<article class="surface stack source-inspection"><div><div class="badge-row">${stateBadge(entries.length?'available':'unreadable')}${badge(evidenceOrigin(item.origin || data.origin),'gray')}</div>
     <h2 id="source-evidence-title" tabindex="-1">${esc(item.title)}</h2><p class="muted">${esc(item.publisher)} · ${present(item.scope)}</p></div>
     ${sources().length > 1 ? `<label class="field"><span>Rujukan yang diperiksa</span><select data-change="primary">${sources().map(row => `<option value="${esc(row.id)}"${row.id === item.id ? ' selected' : ''}>${esc(row.title)}</option>`).join('')}</select></label>` : ''}
     <div><h3>Ringkasan sumber</h3><p>${esc(item.summary || item.description || 'Periksa cuplikan serta publikasi asal.')}</p></div>
-    ${item.requirement ? `<div><h3>Syarat yang disebut</h3><p>${esc(item.requirement)}</p></div>` : ''}
+    ${item.requirement || primaryProof ? `<section class="stack evidence-conditions"><div><h3>${item.requirement?'Syarat yang disebut sumber':'Bagian sumber yang relevan'}</h3>${item.requirement?`<p>${esc(item.requirement)}</p>`:''}</div>
+      ${primaryProof ? proof(primaryProof,item) : ''}</section>` : ''}
     ${item.gap ? `<div class="callout amber">${stateBadge('unresolved')}<p>${esc(item.gap)}</p></div>` : ''}
     <div class="date-pair"><div><span>Terbit publikasi</span><strong>${dateLabel(item.published)}</strong></div><div><span>Mulai berlaku aturan</span><strong>${dateLabel(item.effective)}</strong></div></div>
-    ${entries.map(entry => `<details class="ai-source"><summary>${esc(entry.location)}</summary>${sourceDetails({...entry,origin:item.origin || data.origin},item)}</details>`).join('')}
+    ${entries.filter(entry=>entry!==primaryProof).map(entry => `<details class="ai-source"><summary>${esc(entry.location)}</summary>${sourceDetails({...entry,origin:item.origin || data.origin},item)}</details>`).join('')}
     <div class="actions">${sourceLink(item)}${item.guideUrl ? external(item.guideUrl,'Baca versi web') : ''}
     ${item.gap?'<button class="btn btn-secondary" type="button" data-action="tab" data-tab="confirm">Susun pertanyaan dari catatan</button>':''}
     ${sources().length>1?`<button class="btn btn-secondary" type="button" data-action="tab" data-tab="compare">Kembali ke Banding Konteks</button>`:''}</div>
@@ -750,10 +754,11 @@ function compare() {
     <button type="submit" class="btn btn-secondary">Bandingkan</button></form>`;
   return `<article class="surface stack"><div><h2>Banding konteks</h2><p class="muted">Cocokkan fakultas, periode, semester studi, dan pihak layanan sebelum menentukan rujukan.</p>
     ${[session.scope,session.study,session.period].some(Boolean)?`<p class="meta">Konteksmu · ${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ')}</p>`:''}</div>
-    ${a && b ? `<div class="comparison" role="table" aria-label="Perbandingan konteks">
+    ${a && b ? `<div class="compare-mobile-source-names" aria-label="Nama sumber yang dibandingkan"><p><strong>A</strong> ${esc(a.title)}</p><p><strong>B</strong> ${esc(b.title)}</p></div>
+      <div class="comparison" role="table" aria-label="Perbandingan konteks">
         <div class="compare-row compare-head" role="row"><strong role="columnheader">Aspek</strong><strong role="columnheader"><span>Sumber A</span>${esc(a.title)}</strong><strong role="columnheader"><span>Sumber B</span>${esc(b.title)}</strong></div>
         <div role="rowgroup">${rows.slice(0,2).map(row).join('')}</div></div>
-      <details class="note-details compare-more"${narrowComparison.matches ? '' : ' open'}><summary>Semester studi dan pihak layanan</summary><div class="comparison comparison-secondary" role="table" aria-label="Semester studi dan pihak layanan">${rows.slice(2).map(row).join('')}</div></details>
+      <details class="note-details"><summary>Semester studi dan pihak layanan</summary><div class="comparison comparison-secondary" role="table" aria-label="Semester studi dan pihak layanan">${rows.slice(2).map(row).join('')}</div></details>
       <details class="note-details"><summary>Lihat aspek lainnya</summary><div class="comparison comparison-secondary" role="table" aria-label="Rincian sumber">${other.map(row).join('')}</div></details>
       <div class="form-row compare-sources">${sourceLabel(a,'A')}${sourceLabel(b,'B')}</div>
       ${a.authority!==b.authority ? note('Periksa fungsi masing-masing publikasi, cakupan, dan tanggal. Tanggal terbit atau nama lembaga saja belum menunjukkan sumber yang sesuai.') : ''}
@@ -818,8 +823,8 @@ function confirm() {
     ${recipient ? `<div class="source-card"><h3>${esc(recipient.name)}</h3><p class="small">${esc(recipient.description)}</p><p class="meta">${esc(recipient.scope)} · Kanal diperiksa ${dateLabel(recipient.checked)}</p>${external(recipient.url,'Buka kanal layanan')}</div>
       <section class="stack draft-fields"><h3>Susun pesan</h3><div class="field"><span>Kepada</span><p>${esc(recipient.name)}</p></div>
       ${messageFields.map(([key,label])=>`<div class="field"><label for="draft-${key}">${label}</label><textarea id="draft-${key}" data-input="draft-field" data-field="${key}" maxlength="${key==='question'?600:450}">${esc(session.draftFields?.[key])}</textarea></div>`).join('')}
-      <button class="btn btn-secondary" type="button" data-action="generate">Isi ulang dari catatan</button></section>
-      <section class="draft-preview stack"><h3>Pratinjau pesan</h3><p id="draft-preview">${esc(session.draft || 'Isi pertanyaan untuk menampilkan pratinjau.')}</p>
+      <div class="actions"><button class="btn btn-secondary" type="button" data-action="preview-draft">Tinjau pesan</button><button class="btn btn-quiet" type="button" data-action="generate">Isi ulang dari catatan</button></div></section>
+      <section class="draft-preview stack"><h3 id="draft-preview-heading" tabindex="-1">Pratinjau pesan</h3><p id="draft-preview">${esc(session.draft || 'Isi pertanyaan untuk menampilkan pratinjau.')}</p>
       <label class="checkline"><input type="checkbox" id="reviewed" data-change="review"${session.reviewed?' checked':''}${session.draft.trim()?'':' disabled'}><span>Saya sudah meninjau penerima, konteks, dan isi pesan.</span></label>
       <button type="button" id="copy" class="btn btn-primary" data-action="copy"${session.reviewed?'':' disabled'}>${icon('copy')} Salin pesan</button>
       ${session.confirmMessage ? `<div role="status">${note(session.confirmMessage,'success')}</div>` : ''}</section>` : note('Pilih pihak yang relevan untuk menyiapkan draf berdasarkan catatanmu.')}
@@ -998,7 +1003,11 @@ function focusClaimPanel() {
 }
 
 function setTab(tab, fromPanel = false) {
-  if (!Object.hasOwn(tabs,tab) || tab===session.active) return;
+  if (!Object.hasOwn(tabs,tab)) return;
+  if (tab===session.active) {
+    if (fromPanel) { updateClaimPanel(); focusClaimPanel(); }
+    return;
+  }
   session.active = tab;
   if (tab !== 'evidence') session.inspected = false;
   const panel = document.getElementById('claim-panel');
@@ -1013,7 +1022,6 @@ function setTab(tab, fromPanel = false) {
   updateClaimPanel(fromPanel ? '' : 'tab-' + tab);
   movePanel(panel.querySelector('h2'));
   if (fromPanel) focusClaimPanel();
-  else if (panel.getBoundingClientRect().top < tabBar.getBoundingClientRect().bottom) scrollTarget(panel,'start');
 }
 
 function saveChoice(form) {
@@ -1061,7 +1069,7 @@ async function analyze() {
         const button = document.querySelector('[data-form="claim"] button[value="ai"]');
         if (button) {
           button.disabled = false;
-          button.lastChild.textContent = ' Analisis dengan AI';
+          button.lastChild.textContent = ' Jalankan analisis AI';
         }
         syncNotePanels();
       }
@@ -1071,6 +1079,7 @@ async function analyze() {
 
 function claimError(message,field) {
   session.formError = message;
+  session.formErrorField = field;
   render(field);
   document.querySelector('#claim-form-error')?.scrollIntoView({block:'nearest'});
 }
@@ -1138,6 +1147,20 @@ document.addEventListener('click', event => {
         document.getElementById(control.id)?.focus({preventScroll:true});
         break;
       case 'topic': startTopic(Number(index)); break;
+      case 'edit-claim': {
+        const field = document.querySelector('#query');
+        const composer = field?.closest('.claim-composer');
+        if (composer) composer.open = true;
+        field?.focus({preventScroll:true});
+        scrollTarget(field,'center');
+        break;
+      }
+      case 'preview-draft': {
+        const preview = document.getElementById('draft-preview-heading');
+        preview?.focus({preventScroll:true});
+        scrollTarget(preview,'nearest');
+        break;
+      }
       case 'mark': {
         if (marked.has(id)) marked.delete(id);
         else if (marked.size < 2) marked.add(id);
@@ -1323,12 +1346,12 @@ document.addEventListener('submit', event => {
       const manual = sources().filter(item => matched.some(entry => item.id === entry.id));
       const ordered = intent === 'ai' && !session.contextDirty ? [...manual,...matched.filter(item => !manual.includes(item))] : matched;
       const ids = ordered.slice(0,2).map(item => item.id);
-      if (ids.join() !== session.sourceIds.join() || session.contextDirty) {
+      if ((intent === 'search' && (session.aiResult || session.aiLoading || session.aiError)) || ids.join() !== session.sourceIds.join() || session.contextDirty) {
         invalidate({draft:true});
         if (ids.join() !== session.sourceIds.join()) { session.selected = ''; session.reason = ''; }
       }
       Object.assign(session,{query,scope,study,period,sourceIds:ids,contextDirty:false,formError:'',inspected:false,
-        primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence'});
+        formErrorField:'',primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence'});
       if (session.recipient && !session.draft) session.draft = makeDraft();
       if (intent === 'ai') analyze();
       else {
@@ -1389,19 +1412,24 @@ document.addEventListener('input', event => {
   const input = event.target;
   if (input.closest('[data-form="claim"]') && ['query','scope','study','period'].includes(input.name)) {
     session[input.name] = input.value;
+    const firstEdit = !session.contextDirty || session.inspected;
     session.contextDirty = true;
+    session.inspected = false;
     const wasLoading = session.aiLoading;
     invalidate({draft:true,web:true});
     const field = document.querySelector('#query');
     field.removeAttribute('aria-invalid');
     field.setAttribute('aria-describedby','query-hint');
     document.querySelector('#claim-form-error')?.remove();
+    const consentBox = input.form.querySelector('#ai-consent');
+    consentBox?.removeAttribute('aria-invalid');
+    consentBox?.removeAttribute('aria-describedby');
+    if ((firstEdit || wasLoading) && session.active === 'evidence' && session.started) updateClaimPanel();
     if (wasLoading) {
-      updateClaimPanel();
       const button = input.form.querySelector('button[value="ai"]');
       if (button) {
         button.disabled = false;
-        button.lastChild.textContent = ' Analisis dengan AI';
+        button.lastChild.textContent = ' Jalankan analisis AI';
       }
     }
     const edited = document.querySelector('#draft-preview');
@@ -1461,11 +1489,12 @@ document.addEventListener('change', event => {
       break;
     case 'consent':
       session.consent = input.checked;
-      if (session.formError && input.checked) {
+      if (session.formErrorField === 'ai-consent' && input.checked) {
         session.formError = '';
-        const query = document.getElementById('query');
-        query.removeAttribute('aria-invalid');
-        query.setAttribute('aria-describedby','query-hint');
+        session.formErrorField = '';
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+        document.getElementById('query').setAttribute('aria-describedby','query-hint');
         document.getElementById('claim-form-error')?.remove();
       }
       break;
@@ -1506,10 +1535,6 @@ window.addEventListener('popstate', event => {
   app.focus({preventScroll:true});
   if (savedScroll < 40) movePanel(motionTarget(),direction);
 });
-narrowComparison.addEventListener('change',event => {
-  const details = app.querySelector('.compare-more');
-  if (details) details.open = !event.matches;
-});
 catalogueReady = refreshData(AbortSignal.timeout(8000)).catch(()=>{
   cms.error = 'Pengelolaan konten sedang tidak tersedia.';
   data.authProvider = 'unavailable';
@@ -1520,7 +1545,13 @@ catalogueReady = refreshData(AbortSignal.timeout(8000)).catch(()=>{
   const inputName = focusedClaim ? active.name : '';
   const selection = inputName && typeof active.selectionStart === 'number' ? [active.selectionStart,active.selectionEnd] : null;
   const scroll = window.scrollY;
+  const openClaimDetails = ['.claim-composer','.claim-context','.claim-ai','.claim-examples']
+    .filter(selector => app.querySelector(selector + '[open]'));
   render();
+  for (const selector of openClaimDetails) {
+    const details = app.querySelector(selector);
+    if (details) details.open = true;
+  }
   if (inputName) {
     const target = app.querySelector('[data-form="claim"]')?.elements.namedItem(inputName);
     const field = target instanceof HTMLElement ? target : [...target ?? []].find(element=>element.checked);

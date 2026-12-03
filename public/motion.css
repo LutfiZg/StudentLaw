@@ -238,3 +238,25 @@
   .claim-scopes > div { gap: 3px; padding: 3px; }
   .scope-option span { font-size: .77rem; line-height: 1.18; padding: 5px 4px; }
 }
+
+
+/* The two most important comparison dimensions stay above the fold on phones. */
+.claim-ai .consent-box { margin-block: 8px 12px; }
+.claim-ai > .btn { margin-block-end: 4px; }
+.compare-mobile-source-names { display: none; }
+@media (max-width: 680px) {
+  .compare-mobile-source-names {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    font-size: .84rem;
+    color: var(--ink-secondary);
+  }
+  .compare-mobile-source-names p { margin: 0; overflow-wrap: anywhere; }
+  .compare-mobile-source-names strong { color: var(--purple-dark); }
+  .compare-row:not(.compare-head) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .compare-aspect { grid-column: 1 / -1; }
+  .compare-value + .compare-value { border-inline-start: 1px solid var(--line); }
+  .compare-row .mobile-label { display: table; }
+  .claim-scopes .scope-option span { min-height: 44px; }
+}
