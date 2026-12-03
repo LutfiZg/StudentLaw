@@ -16,7 +16,7 @@ const baseCatalogue = [
     gap: 'Tanggal pertama berlaku aturan tidak tercantum pada panduan. Periksa pedoman yang berlaku untuk periode dan programmu.',
     quote: 'Mahasiswa yang belum lulus Tingkat 1 tidak di perkenankan Mengajukan cuti akademik',
     location: 'Pengelolaan Cuti Akademik, poin 2',
-    rights: 'Kutipan singkat dengan atribusi', tags: 'semester pertama cuti mahasiswa iGracias PRS administrasi laa fakultas',
+    rights: 'Kutipan singkat dengan atribusi', tags: 'semester pertama cuti mahasiswa iGracias PRS administrasi laa fakultas ajukan prosedur pengajuan cuti kuliah formulir',
     image: 'campus', icon: 'file', featured: true
   },
   {
@@ -175,11 +175,12 @@ function stemWord(token) {
 const regulationNames = {
   'undang-undang':'uu','peraturan pemerintah':'pp','peraturan presiden':'perpres',
   'peraturan menteri perdagangan':'permendag','peraturan menteri hukum':'permenkum',
-  'peraturan menteri ketenagakerjaan':'permenaker','peraturan menteri pendidikan kebudayaan riset dan teknologi':'permendikbudristek'
+  'peraturan menteri ketenagakerjaan':'permenaker','peraturan menteri pendidikan kebudayaan riset dan teknologi':'permendikbudristek',
+  'peraturan menteri pendidikan tinggi sains dan teknologi':'permendiktisaintek'
 };
 
 function regulationNumbers(value) {
-  const pattern = /\b(undang[ -]undang|peraturan pemerintah|peraturan presiden|peraturan menteri perdagangan|peraturan menteri hukum|peraturan menteri ketenagakerjaan|peraturan menteri pendidikan kebudayaan riset dan teknologi|permendikbudristek|permenaker|permendag|permenkum|perpres|uu|pp)\s+(?:no(?:mor)?\.?\s*)?(\d{1,4})(?:\s*\/\s*|\s+(?:tahun\s+)?)(\d{4})\b/g;
+  const pattern = /\b(undang[ -]undang|peraturan pemerintah|peraturan presiden|peraturan menteri perdagangan|peraturan menteri hukum|peraturan menteri ketenagakerjaan|peraturan menteri pendidikan kebudayaan riset dan teknologi|peraturan menteri pendidikan tinggi sains dan teknologi|permendiktisaintek|permendikbudristek|permenaker|permendag|permenkum|perpres|uu|pp)\s+(?:no(?:mor)?\.?\s*)?(\d{1,4})(?:\s*\/\s*|\s+(?:tahun\s+)?)(\d{4})\b/g;
   const normalized = String(value ?? '').normalize('NFKC').toLowerCase().replace(/[‐‑–—]/g,'-').replace(/,\s*/g,' ');
   return Array.from(normalized.matchAll(pattern),([,name,number,year])=>
     (regulationNames[name.replace('undang undang','undang-undang')] ?? name) + '/' + Number(number) + '/' + year);
@@ -188,7 +189,37 @@ function regulationNumbers(value) {
 function matchRegulationNumbers(items,query) {
   const numbers = regulationNumbers(query);
   if (!numbers.length) return null;
-  return items.filter(item=>regulationNumbers(item.version).some(number=>numbers.includes(number)));
+  const exact = items.filter(item=>regulationNumbers(item.version).some(number=>numbers.includes(number)));
+  if (!/\b(?:perubahan|mengubah|amendemen|amandemen)\b/i.test(query)) return exact;
+  const related = items.filter(item=>!item.historical && (item.amends ?? []).some(label=>
+    regulationNumbers(label).some(number=>numbers.includes(number))));
+  return [...new Set([...related,...exact])];
+}
+
+function recognizedOutsideScope(query) {
+  const text = String(query ?? '').normalize('NFKC').toLowerCase();
+  const personalContact = /\b(?:nomor|no\.?|kontak)\b.{0,36}\b(?:wa|whatsapp|telepon|hp|ponsel)\b.{0,24}\b(?:pribadi|personal)\b|\b(?:wa|whatsapp|telepon|hp|ponsel)\s+(?:pribadi|personal)\b/;
+  if (personalContact.test(text)) return true;
+  if (/\b(?:aturan|hukum|hak cipta|peraturan|kontrak|pengaduan|pelanggaran|pungutan|penipuan|sanksi)\b/.test(text)) return false;
+  return /\b(?:kurs|harga (?:bitcoin|kripto)|skor pertandingan|streaming pertandingan|jadwal pertandingan|ramalan (?:cuaca|zodiak)|ramalkan cuaca|(?:hujan|cuaca) (?:hari ini|besok|di kampus)|rekomendasikan restoran|rekomendasi restoran|(?:buat|bikin|tulis) puisi|streaming film|tiket konser|(?:naikkan|menaikkan) fps|(?:ganti|mengganti) oli|(?:reservasi|pesan|beli) tiket (?:kereta|pesawat|bus))\b/.test(text);
+}
+
+const prioritizedIntents = [
+  [/\b(?:mengaktifkan|pengaktifan|aktivasi|aktif kembali|reaktivasi)\b.{0,70}\b(?:kuliah|mahasiswa|status|cuti)\b|\b(?:status|cuti|kuliah)\b.{0,70}\b(?:aktif kembali|mengaktifkan|pengaktifan|reaktivasi)\b/, ['reaktivasi','nonaktif','aktif kembali']],
+  [/\bcuti\b.{0,70}\b(?:semester pertama|semester awal|tingkat pertama|semester 1)\b|\b(?:semester pertama|semester awal|tingkat pertama|semester 1)\b.{0,70}\bcuti\b/, ['cuti','syarat','tingkat']],
+  [/\b(?:prosedur|cara|ajukan|ajukanlah|mengajukan|pengajuan)\b.{0,40}\bcuti\b.{0,65}\bigracias\b/, ['cuti','pengajuan','formulir','ajukan']],
+  [/\b(?:ubah|tambah|kurangi|batal|membatalkan|menghapus)\b.{0,36}\b(?:matkul|mata kuliah|krs)\b|\b(?:matkul|mata kuliah|krs)\b.{0,36}\bprs\b/, ['prs','perubahan','rencana']],
+  [/\b(?:maksimal|maksimum|batas|jatah|berapa)\b.{0,30}\bsks\b|\bsks\b.{0,25}\b(?:maksimal|maksimum|batas|jatah)\b/, ['sks','beban']],
+  [/\b(?:informasi publik|ppid|badan publik)\b/, ['keterbukaan','ppid','publik']],
+  [/\b(?:kutipan buku|potongan buku|mengutip buku|cuplikan buku)\b.{0,45}\b(?:skripsi|penelitian|pendidikan)\b|\b(?:skripsi|penelitian|pendidikan)\b.{0,45}\b(?:kutipan buku|potongan buku|mengutip buku|cuplikan buku)\b/, ['copyright','kutipan','penelitian','buku']],
+  [/\bhak (?:untuk )?(?:membentuk|mendirikan) organisasi\b|\b(?:membentuk|mendirikan) organisasi\b.{0,35}\bhak\b/, ['sivitas','kebebasan','membentuk']],
+  [/\b(?:arbitrase|alternatif penyelesaian sengketa)\b/, ['arbitrase']],
+  [/\b(?:peradilan pidana anak|diversi|sppa)\b/, ['diversi','sppa','anak']],
+  [/\b(?:merokok|vaping|vape|rokok elektrik|rokok elektronik|kawasan tanpa rokok)\b/, ['rokok','vaping','merokok']]
+];
+function intentTerms(value) {
+  const text = String(value ?? '').toLowerCase();
+  return Array.from(new Set(prioritizedIntents.filter(([pattern])=>pattern.test(text)).flatMap(([,terms])=>terms)));
 }
 
 function searchTerms(value) {
@@ -247,31 +278,34 @@ function relevancy(terms, names, tags, descriptions) {
   let focused = false;
   for (const [term,weight] of terms) {
     const termScore = names.has(term) ? 8 : tags.has(term) ? 5 : descriptions.has(term) ? 2.4 : 0;
-    if (termScore && !broad.has(term) && weight === 1) focused = true;
+    if (termScore && !broad.has(term) && weight === 1 && !/^\d+$/.test(term)) focused = true;
     points += termScore * weight * (broad.has(term) ? .29 : 1);
   }
   return {points,focused};
 }
 
-function rankSources(items, terms) {
+function rankSources(items, terms, focus = []) {
   return items.map(item => {
     const main = toSet(item.title,item.name,item.version);
     const tags = toSet(item.tags,item.topics,item.topic,...(item.evidence ?? []).map(row => row.tags));
     const descriptions = toSet(item.category,item.publisher,item.scope,item.period,item.description,item.requirement,item.summary,
       ...(item.evidence ?? []).map(row => row.text));
     const {points,focused} = relevancy(terms,main,tags,descriptions);
-    return {item,points,focused,score:points + (authorityRank[item.authority] ?? 0)};
+    const pull = focus.reduce((total,term)=>total+(main.has(term)?6:tags.has(term)?3:0),0);
+    return {item,points:points+pull,focused,score:points+pull+(authorityRank[item.authority] ?? 0)};
   }).filter(row => row.points > 0).sort((a,b) => b.score - a.score);
 }
 
 export function findSources(items,query) {
+  if (recognizedOutsideScope(query)) return [];
   const exact = matchRegulationNumbers(items,query);
   if (exact) return exact;
   const terms = searchTerms(query);
   if (!terms.size) return String(query).trim() ? [] : items;
-  const ranked = rankSources(items,terms);
+  const ranked = rankSources(items.filter(item=>!item.historical),terms,intentTerms(query));
   if (!ranked[0]) return [];
   const focused = ranked.some(row => row.focused);
+  if (!focused && !/[\p{L}]{2,}/u.test(String(query))) return [];
   return ranked.filter(row => (!focused || row.focused) && row.points >= Math.max(1.9,ranked[0].points * .15)).map(row => row.item);
 }
 
@@ -282,23 +316,26 @@ export function sourceEvidence(item) {
 }
 
 export function selectEvidence(items,query,chosenIds = [], context = {}) {
+  if (recognizedOutsideScope(query)) return [];
+  const focus = intentTerms(query);
   const terms = searchTerms(query);
   if (!terms.size) return [];
   const eligible = items.filter(item => !item.historical && (!item.cms || item.indexed) && sourceEvidence(item).length);
   const exact = matchRegulationNumbers(eligible,query);
-  const ranked = rankSources(exact ?? eligible,terms).filter(row => exact || row.focused);
+  const ranked = rankSources(exact ?? eligible,terms,focus).filter(row => exact || row.focused);
   if (!ranked[0]) return [];
   const people = searchTerms(context.scope ?? '');
   const year = String(context.period ?? '').match(/20\d{2}/)?.[0];
   const rows = [];
-  for (const source of ranked.filter(row => row.points >= Math.max(2.4,ranked[0].points * .37)).slice(0,6)) {
+  for (const [rank,source] of ranked.filter(row => row.points >= Math.max(2.4,ranked[0].points * .37)).slice(0,6).entries()) {
     const item = source.item;
     const selected = chosenIds.includes(item.id);
     const scopeMatches = [...people.keys()].some(word => !broad.has(word) && toSet(item.scope).has(word));
     const periodMatches = year && String(item.period ?? '').includes(year);
-    const weight = Math.min(source.points,35) * .58 + (authorityRank[item.authority] ?? 0) * 2 + (selected ? 2.25 : 0) + (scopeMatches ? .8 : 0) + (periodMatches ? .7 : 0);
+    const weight = Math.min(source.points,50) * .58 + (rank === 0 ? 4 : 0) + (authorityRank[item.authority] ?? 0) * 2 + (selected ? 2.25 : 0) + (scopeMatches ? .8 : 0) + (periodMatches ? .7 : 0);
     for (const entry of sourceEvidence(item)) {
-      const local = relevancy(terms,toSet(entry.tags),toSet(entry.location),toSet(entry.text)).points;
+      const keywords = toSet(entry.tags,entry.location);
+      const local = relevancy(terms,toSet(entry.tags),toSet(entry.location),toSet(entry.text)).points + focus.filter(term=>keywords.has(term)).length*3;
       rows.push({...entry,sourceId:item.id,title:item.title,scope:item.scope,period:item.period || '',
         published:item.published || '',effective:item.effective || '',version:item.version || '',
         authority:item.authority || 'curated',url:entry.url || item.url,score:weight + local});

@@ -33,7 +33,7 @@ export const additionalSources = [
     featured:true,
     evidence:[
       ref('cuti-jenjang','Pasal 56 ayat (4)–(6), hlm. 43','Diploma, sarjana, dan sarjana terapan belum dapat cuti sebelum menyelesaikan perkuliahan tingkat pertama. Magister dan magister terapan belum dapat cuti sebelum menyelesaikan semester I. Ketentuan doktor dan doktor terapan mencakup penyelesaian perkuliahan tingkat pertama dan tahap kualifikasi.','s1 d3 d4 s2 s3 semester awal pertama tingkat satu syarat kelayakan'),
-      ref('cuti-sarjana-kutipan','Pasal 56 ayat (4), hlm. 43','Cuti akademik tidak diperkenankan bagi mahasiswa diploma dan sarjana/sarjana terapan yang belum menyelesaikan perkuliahan tingkat-1.','cuti sarjana s1 tingkat pertama','Kutipan sumber'),
+      ref('cuti-sarjana-kutipan','Pasal 56 ayat (4), hlm. 43','Cuti akademik tidak diperkenankan bagi mahasiswa diploma dan sarjana/sarjana terapan yang belum menyelesaikan perkuliahan tingkat-1.','cuti sarjana mahasiswa s1 tingkat pertama semester awal syarat kelayakan mengajukan','Kutipan sumber'),
       ref('cuti-alasan','Pasal 56 ayat (3), hlm. 43','Alasan pengajuan mencakup sakit yang mengganggu akademik, kesulitan ekonomi, atau kewajiban kegiatan yang menghalangi perkuliahan. Persyaratan administrasi ditentukan Fakultas atau UPPS.','alasan dokumen syarat sakit ekonomi'),
       ref('cuti-prosedur','Pasal 56 ayat (7)–(8), hlm. 43','Permohonan diajukan paling lambat dalam masa Perubahan Rencana Studi (PRS) dengan persetujuan berjenjang dari dosen wali, ketua program studi, serta jajaran Fakultas atau UPPS.','prosedur deadline kapan batas waktu prs persetujuan wali kaprodi'),
       ref('cuti-biaya','Pasal 56 ayat (2), (9), (12), hlm. 43','Cuti tidak menambah batas masa studi. Ketika berstatus cuti, biaya status adalah 10% dari BPP paket. Cuti dapat diambil paling banyak dua semester sepanjang masa studi dan tidak berturut-turut.','bayar tarif bpp biaya lama maksimal berapa dua semester')
@@ -101,7 +101,7 @@ export const additionalSources = [
     evidence:[
       ref('eval-tingkat-s1','Pasal 41 dan Pasal 42 ayat (1)–(5), hlm. 33–35','Evaluasi studi D3 (3 tingkat) dan S1/D4 (4 tingkat) dilakukan tiap akhir semester genap. Setiap tingkat diselesaikan maksimal 4 semester dengan syarat lulus semua mata kuliah tingkat tersebut, IPK ≥ 2,00, dan pemenuhan kegiatan wajib kemahasiswaan (TAK).','evaluasi tingkat lulus semua mata kuliah ipk tak maksimal semester'),
       ref('eval-sp-perpanjangan','Pasal 41 ayat (7)–(13) & Pasal 42 ayat (8)–(14), hlm. 33–35','Mahasiswa yang belum lulus tingkat-1 atau IPK < 2,00 menerima SP-1 (awal sem III), SP-2 (awal sem IV), SP-3 (awal sem V), hingga SPA, dan wajib membuat surat pernyataan komitmen bermaterai/diketahui orang tua. Perpanjangan melewati masa studi maksimum dimungkinkan paling lama 2 semester untuk S1/S2/S3 (4 semester untuk D3) lewat Sidang Akademik.','sp1 sp2 sp3 spa surat pernyataan orang tua perpanjangan semester'),
-      ref('eval-putus-undur-diri','Pasal 52 & Pasal 58 ayat (1)–(3), hlm. 41, 44','Putus studi (DO) terjadi bila gagal memenuhi syarat evaluasi tingkat/masa studi maksimum, mangkir registrasi 2 semester berturut-turut, atau sanksi Komisi Disiplin — tanpa memperoleh transkrip nilai. Sebaliknya, mahasiswa yang mengundurkan diri resmi berhak atas transkrip dan surat mutasi setelah melunasi kewajiban pembayaran.','do drop out diundurdirikan undur diri mutasi transkrip komisi disiplin')
+      ref('eval-putus-undur-diri','Pasal 52 & Pasal 58 ayat (1)–(3), hlm. 41, 44','Putus studi (DO) terjadi bila gagal memenuhi syarat evaluasi tingkat/masa studi maksimum, mangkir registrasi 2 semester berturut-turut, atau sanksi Komisi Disiplin — tanpa memperoleh transkrip nilai. Sebaliknya, mahasiswa yang mengundurkan diri resmi berhak atas transkrip dan surat mutasi setelah melunasi kewajiban pembayaran.','do drop out diundurdirikan undur diri mutasi transkrip komisi disiplin kriteria evaluasi putus studi sebab penyebab masa studi maksimum mangkir')
     ]
   }),
   handbook({
@@ -113,7 +113,7 @@ export const additionalSources = [
     tags:'kehadiran presensi absen absensi 75 persen uas uts dispensasi sakit lomba blended learning celoe lms daring luring flipped classroom',
     evidence:[
       ref('blended-komposisi','Pasal 37 ayat (4) & (9), Tabel 3, hlm. 28–29','Perkuliahan reguler memadukan 9–12 pertemuan luring dan 4–7 pertemuan daring dari 16 pertemuan. Kehadiran dihitung berdasarkan kehadiran pertemuan tatap muka/daring dan kriteria penyelesaian (activity completion) di LMS Universitas; sesi asinkron wajib menyertakan forum diskusi.','blended daring luring celoe lms activity completion absen hadir'),
-      ref('kehadiran-ujian-dispen','Pedoman Penilaian & Administrasi Perkuliahan Telkom University','Mahasiswa umumnya diwajibkan memenuhi kehadiran minimal 75% dari pertemuan nyata untuk mengikuti Ujian Akhir Semester (UAS). Mahasiswa yang berhalangan karena tugas resmi universitas, kompetisi, atau alasan sah dapat mengajukan dispensasi kehadiran dengan dokumen pendukung yang disetujui pejabat berwenang Fakultas/Ditmawa.','minimal 75 persen syarat uas tidak bisa ikut ujian dispensasi izin sakit lomba')
+      ref('kehadiran-ujian-dispen','Pedoman Penilaian & Administrasi Perkuliahan Telkom University','Mahasiswa umumnya diwajibkan memenuhi kehadiran minimal 75% dari pertemuan nyata untuk mengikuti Ujian Akhir Semester (UAS). Mahasiswa yang berhalangan karena tugas resmi universitas, kompetisi, atau alasan sah dapat mengajukan dispensasi kehadiran dengan dokumen pendukung yang disetujui pejabat berwenang Fakultas/Ditmawa.','minimal 75 persen syarat uas tidak bisa ikut ujian dispensasi izin sakit lomba absen absensi kehadiran presensi mata kuliah batas uas')
     ]
   }),
   handbook({
@@ -125,7 +125,7 @@ export const additionalSources = [
     tags:'tugas akhir skripsi tesis disertasi proyek akhir prototipe startup karya hki pembimbing penguji sidang proposal plagiarisme ai generatif publikasi openlib',
     evidence:[
       ref('ta-bentuk-syarat','Pasal 25–26, Tabel 2, hlm. 19–20, 23','Tugas akhir S1 tidak hanya skripsi, tetapi juga prototipe terdaftar HKI, proyek pemecahan masalah masyarakat, karya desain/seni, atau startup/bisnis — secara individu maupun kelompok. Pembimbing 1 adalah dosen tetap minimal S2/Asisten Ahli, dan sidang diuji minimal dua dosen penguji.','skripsi prototipe startup proyek karya kelompok pembimbing penguji sidang'),
-      ref('ta-ai-plagiarisme','Pasal 29 ayat (2), hlm. 22','Laporan tugas akhir wajib orisinal dan bebas plagiarisme. Penggunaan sistem kecerdasan artifisial (AI) generatif sebagai alat bantu wajib diungkapkan secara jelas, jujur, dan proporsional tanpa mengurangi tanggung jawab keaslian mahasiswa; pelanggaran dapat berakibat pembatalan kelulusan hingga pencabutan ijazah/gelar.','plagiat plagiarisme ai generatif chatgpt orisinalitas sanksi cabut ijazah'),
+      ref('ta-ai-plagiarisme','Pasal 29 ayat (2), hlm. 22','Laporan tugas akhir wajib orisinal dan bebas plagiarisme. Penggunaan sistem kecerdasan artifisial (AI) generatif sebagai alat bantu wajib diungkapkan secara jelas, jujur, dan proporsional tanpa mengurangi tanggung jawab keaslian mahasiswa; pelanggaran dapat berakibat pembatalan kelulusan hingga pencabutan ijazah/gelar.','plagiat plagiarisme ai generatif chatgpt orisinalitas sanksi cabut ijazah skripsi tugas akhir bantuan alat menggunakan penggunaan tulisan tulis ungkap pengungkapan'),
       ref('ta-publikasi-openlib','Pasal 29 ayat (3) & Tabel 2, hlm. 22–23','Pada publikasi ilmiah luaran tugas akhir, mahasiswa berperan sebagai penulis utama (first author) dan pembimbing sebagai corresponding author. Laporan tugas akhir wajib diunggah ke repositori internal Universitas (Open Library) dan umumnya disertai minimal bukti submit artikel (S1/D3/S2) atau LoA (S3).','first author publikasi artikel submit openlib open library repositori')
     ]
   }),
@@ -152,7 +152,7 @@ export const additionalSources = [
     tags:'eprt tes bahasa inggris lac pusat bahasa language center toefl ecct 450 500 475 skor minimal pengecualian 3 kali maba gratis sidang',
     evidence:[
       ref('eprt-kewajiban-pengecualian','Pasal 10 ayat (1)–(5), hlm. 10 Pedoman 2026','Skor minimum kecakapan bahasa Inggris EPrT dari Pusat Bahasa (LaC) wajib dimiliki pada pendaftaran asesmen tugas akhir (atau digantikan sertifikat internasional yang diakui LaC). Ketua program studi dapat memberi pengecualian bagi mahasiswa yang telah menempuh tes EPrT sebanyak 3 kali dengan selang antartes minimal 30 hari kalender.','eprt wajib sidang pengecualian 3 tiga kali 30 hari kaprodi','Ringkasan sumber',academicPdf),
-      ref('eprt-format-maba','Layanan Tes Bahasa LaC Telkom University','EPrT menguji Listening (50 soal), Grammar (40 soal), dan Reading (50 soal) dengan sertifikat berlaku 2 tahun di iGracias dan standar umum D3/D4/S1 minimal 450. Mahasiswa baru juga mendapat fasilitas EPrT MABA gratis (luring Bandung, daring Zoom untuk cabang Jakarta/Surabaya/Purwokerto & PJJ).','format soal berlaku 2 tahun 450 maba gratis jadwal daftar lac','Ringkasan sumber','https://lac.telkomuniversity.ac.id/eprt-mahasiswa-baru/')
+      ref('eprt-format-maba','Layanan Tes Bahasa LaC Telkom University','EPrT menguji Listening (50 soal), Grammar (40 soal), dan Reading (50 soal) dengan sertifikat berlaku 2 tahun di iGracias dan standar umum D3/D4/S1 minimal 450. Mahasiswa baru juga mendapat fasilitas EPrT MABA gratis (luring Bandung, daring Zoom untuk cabang Jakarta/Surabaya/Purwokerto & PJJ).','format soal berlaku 2 tahun 450 maba gratis jadwal daftar lac','Ringkasan sumber','https://lac.telkomuniversity.ac.id/eprt-mahasiswa-baru/ skor nilai minimal eprt lulus sarjana d3 d4 s1 batas standar')
     ]
   }),
   handbook({
@@ -204,7 +204,7 @@ export const additionalSources = [
     tags:'laboratorium lab praktikum studio bengkel asisten aslab asprak open recruitment oprec daftar iflab simlabfit laboran syarat nilai ipk',
     evidence:[
       ref('lab-pedoman-pasal20','Pasal 20 ayat (1)–(6), hlm. 16 Pedoman Akademik 2026','Praktikum, studio, bengkel, dan praktik di laboratorium dikoordinasikan oleh dosen pengampu serta dibantu oleh laboran dan asisten. Pada program akademik mata kuliah praktikum diperlakukan setara mata kuliah lain, sedangkan pada vokasi praktik wajib terjadwal bersama kuliah.','praktikum studio bengkel laboran asisten penilaian', 'Ringkasan sumber', academicPdf),
-      ref('lab-rekrutmen-aslab','Portal Laboratorium FIF & FIT Telkom University','Unit laboratorium fakultas seperti Informatics Lab FIF dan Laboratorium FIT secara berkala membuka rekrutmen Asisten Praktikum/Laboratorium menjelang semester ganjil/genap bagi mahasiswa aktif yang lulus matkul terkait (nilai minimal lazim B/AB), memenuhi syarat IPK, lolos tes/wawancara, serta mengelola presensi dan nilai di portal lab atau SIMLABFIT.','aslab asprak open recruitment syarat daftar nilai minimal ipk simlabfit')
+      ref('lab-rekrutmen-aslab','Portal Laboratorium FIF & FIT Telkom University','Unit laboratorium fakultas seperti Informatics Lab FIF dan Laboratorium FIT secara berkala membuka rekrutmen Asisten Praktikum/Laboratorium menjelang semester ganjil/genap bagi mahasiswa aktif yang lulus matkul terkait (nilai minimal lazim B/AB), memenuhi syarat IPK, lolos tes/wawancara, serta mengelola presensi dan nilai di portal lab atau SIMLABFIT.','aslab asprak open recruitment syarat daftar nilai minimal ipk simlabfit asisten praktikum laboratorium lab cara menjadi rekrutmen rekrut daftar')
     ]
   },
   {
@@ -481,7 +481,7 @@ export const additionalSources = [
     rights:'Ringkasan dan kutipan singkat dengan atribusi',
     evidence:[
       ref('etik-parkir','Kewajiban mahasiswa, butir 13, 17–19','Kendaraan ditempatkan di tempat yang ditentukan. Pengendara kendaraan bermotor roda dua wajib memakai helm sesuai standar dan mengikuti petunjuk lalu lintas. Batas kecepatan kendaraan di kampus adalah 30 km/jam.','aturan parkir kendaraan batas kecepatan helm motor'),
-      ref('etik-rokok-kampus','Pasal 19 ayat (5) huruf a · Kode Etik Mahasiswa 2026','Merokok dan/atau menggunakan rokok elektrik di seluruh area kampus Universitas Telkom','merokok di dalam kampus rokok vape elektrik elektronik ktr smoking dilarang larangan kawasan tanpa rokok','Kutipan sumber'),
+      ref('etik-rokok-kampus','Pasal 19 ayat (5) huruf a · Kode Etik Mahasiswa 2026','Merokok dan/atau menggunakan rokok elektrik di seluruh area kampus Universitas Telkom','merokok di dalam kampus rokok vape elektrik elektronik ktr smoking dilarang larangan kawasan tanpa rokok vaping lingkungan kampus','Kutipan sumber'),
       ref('etik-rokok-sanksi','Pasal 19 ayat (5) huruf a dan Pasal 20–24','Laman resmi menggolongkan merokok atau menggunakan rokok elektrik di area kampus sebagai pelanggaran ringan. Jenis sanksi bergantung pada prosedur etik dan bukti; tidak otomatis satu sanksi tertentu.','sanksi hukuman pelanggaran rokok vape merokok teguran')
     ]
   },
@@ -588,7 +588,7 @@ const catalogueDetails = {
     semester:'Panduan menyebut kelulusan Tingkat 1.',serviceIds:['laa','dosen-wali'],
     gap:'FAQ 2025 menautkan pedoman akademik. Untuk ketentuan yang berlaku sejak 10 Juli 2026, baca Pasal 56 pada Pedoman 2026.',
     evidence:[
-      ref('faq-cuti-igracias','Mekanisme Pengajuan Cuti Akademik, poin 1–3','Panduan Service Desk menguraikan pengisian formulir cuti di iGracias, kelengkapan dokumen, penerusan ke LAA Fakultas, dan konfirmasi persetujuan.','pengajuan formulir igracias alur dokumen'),
+      ref('faq-cuti-igracias','Mekanisme Pengajuan Cuti Akademik, poin 1–3','Panduan Service Desk menguraikan pengisian formulir cuti di iGracias, kelengkapan dokumen, penerusan ke LAA Fakultas, dan konfirmasi persetujuan.','pengajuan formulir igracias alur dokumen ajukan prosedur pengajuan cuti kuliah unggah pengajuan formulir'),
       ref('faq-cuti-tingkat','Pengelolaan Cuti Akademik, poin 2','Mahasiswa yang belum lulus Tingkat 1 tidak di perkenankan Mengajukan cuti akademik','cuti semester pertama sarjana tingkat satu 2025','Kutipan sumber')
     ]
   },

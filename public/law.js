@@ -15,7 +15,7 @@ function lawRecord(id, version, title, topic, path, tags, description, articles 
     sourceType:options.sourceType ?? (version.startsWith('PP ') ? 'Peraturan pemerintah' : 'Undang-undang'),
     authority:options.authority ?? 'law', icon:'book', serviceIds:options.serviceIds ?? ['bphn'],
     rights:'Metadata, parafrasa dengan atribusi, dan tautan asli', gap:options.gap ?? lawDisclaimer,
-    historical:Boolean(options.historical), indexed:Boolean(evidence.length), evidence
+    historical:Boolean(options.historical), amends:options.amends ?? [], indexed:Boolean(evidence.length), evidence
   };
 }
 
@@ -61,10 +61,10 @@ export const legalSources = [
     ],{serviceIds:['konsumen','bphn']}),
   lawRecord('hukum-pmse-2026','Permendag 19/2026','Penyelenggaraan Usaha Perdagangan Melalui Sistem Elektronik','Konsumen dan usaha','351720/permendag-no-19-tahun-2026','marketplace pmse social commerce izin perdagangan elektronik lokapasar',
     'Aturan penyelenggaraan usaha perdagangan elektronik di tingkat kementerian. Baca bersama PP 80/2019.',[],{sourceType:'Peraturan menteri',serviceIds:['konsumen']}),
-  lawRecord('hukum-hak-cipta','UU 28/2014','Hak Cipta','Hak kekayaan intelektual','38690/1000','hak cipta copyright potret foto publikasi buku jurnal musik karya desain pendidikan komersial lisensi',
+  lawRecord('hukum-hak-cipta','UU 28/2014','Hak Cipta','Hak kekayaan intelektual','38690/1000','hak cipta copyright potret foto publikasi buku jurnal musik karya desain pendidikan komersial lisensi kutipan potongan buku skripsi sumber penelitian penulisan ilmiah',
     'Mengatur hak moral dan ekonomi, penggunaan potret, pembatasan hak cipta, serta jangka waktu pelindungan.',[
       ['ekonomi','Pasal 9','Hak ekonomi mencakup antara lain penerbitan, penggandaan, distribusi, dan komunikasi ciptaan. Pelaksanaan hak ekonomi pada dasarnya memerlukan izin pencipta atau pemegang hak cipta sesuai undang-undang.','izin hak cipta menggandakan menyalin plagiarisme buku musik distribusi lisensi'],
-      ['pendidikan','Pasal 44 ayat (1) huruf a','Penggunaan untuk pendidikan, penelitian, atau penulisan ilmiah tunduk pada syarat penyebutan sumber secara lengkap serta tidak merugikan kepentingan wajar pencipta atau pemegang hak cipta.','pengecualian pendidikan penelitian tugas jurnal buku kutip karya'],
+      ['pendidikan','Pasal 44 ayat (1) huruf a','Penggunaan untuk pendidikan, penelitian, atau penulisan ilmiah tunduk pada syarat penyebutan sumber secara lengkap serta tidak merugikan kepentingan wajar pencipta atau pemegang hak cipta.','pengecualian pendidikan penelitian tugas jurnal buku kutip karya copyright kutipan potongan buku skripsi penulisan ilmiah penyebutan sumber'],
       ['potret','Pasal 12 ayat (1)–(2)','Penggunaan potret untuk iklan komersial dalam cara yang diatur undang-undang membutuhkan persetujuan tertulis dari orang yang dipotret atau ahli warisnya. Jika terdapat beberapa orang, aturan persetujuan mencakup masing-masing pihak terkait.','potret foto wajah iklan komersial persetujuan publikasi']
     ]),
   lawRecord('hukum-merek','UU 20/2016','Merek dan Indikasi Geografis','Hak kekayaan intelektual','37595/uu-no-20-tahun-2016','merek brand dagang indikasi geografis pendaftaran merek dagang djki',
@@ -168,7 +168,7 @@ export const legalSources = [
   lawRecord('hukum-adminduk-2013','UU 24/2013','Perubahan UU Administrasi Kependudukan','Administrasi dan layanan publik','38985/uu-no-24-tahun-','ktp kk akta dukcapil dokumen kependudukan biaya gratis adminduk',
     'Perubahan mengenai dokumen dan layanan administrasi kependudukan.',[
       ['biaya','Pasal 79A UU Administrasi Kependudukan sebagaimana disisipkan','Pengurusan dan penerbitan dokumen kependudukan tidak dipungut biaya. Periksa jenis layanan dan persyaratan dokumennya pada kanal Dukcapil setempat.','gratis ktp kk akta biaya pungutan dokumen kependudukan dukcapil']
-    ]),
+    ],{amends:['UU 23/2006']}),
   lawRecord('hukum-lalin','UU 22/2009','Lalu Lintas dan Angkutan Jalan','Lalu lintas dan lingkungan','38654/uu-no-22-tahun-2009','lalu lintas lalin helm sni tilang sim stnk kendaraan sepeda motor penumpang',
     'Ketentuan kendaraan, pengemudi, keselamatan, dan penegakan lalu lintas.',[
       ['helm','Pasal 106 ayat (8) dan Pasal 291','Pengemudi dan penumpang sepeda motor wajib memakai helm sesuai Standar Nasional Indonesia. Pasal 291 memuat sanksi terkait pengemudi dan penumpang yang tidak memakai helm sesuai ketentuan.','helm sni sepeda motor bonceng penumpang pengendara tilang wajib']
@@ -203,13 +203,15 @@ export const legalSources = [
     'Perubahan kedua ketentuan pembentukan peraturan perundang-undangan.'),
   lawRecord('hukum-dikti','UU 12/2012','Pendidikan Tinggi','Pendidikan dan perguruan tinggi','https://www.peraturan.go.id/id/uu-no-12-tahun-2012','pendidikan tinggi dikti mahasiswa hak mahasiswa organisasi kemahasiswaan ormawa kebebasan akademik biaya kuliah beasiswa tridharma',
     'Undang-undang dasar penyelenggaraan pendidikan tinggi, tridharma, hak serta organisasi mahasiswa, dan bantuan biaya pendidikan.',[
-      ['hak-organisasi','Pasal 13–14 dan Pasal 77','Mahasiswa merupakan bagian sivitas akademika yang memiliki kebebasan akademik serta hak membentuk organisasi kemahasiswaan sebagai wahana pengembangan penalaran, minat, bakat, dan kesejahteraan sesuai statuta perguruan tinggi.','hak mahasiswa organisasi kemahasiswaan ormawa ukm kebebasan akademik sivitas'],
+      ['hak-organisasi','Pasal 13–14 dan Pasal 77','Mahasiswa merupakan bagian sivitas akademika yang memiliki kebebasan akademik serta hak membentuk organisasi kemahasiswaan sebagai wahana pengembangan penalaran, minat, bakat, dan kesejahteraan sesuai statuta perguruan tinggi.','hak mahasiswa membentuk mendirikan organisasi kemahasiswaan ormawa ukm kebebasan akademik sivitas'],
       ['beasiswa-bantuan','Pasal 76','Pemerintah dan perguruan tinggi berkewajiban memberi pemenuhan hak mahasiswa kurang mampu secara ekonomi yang berprestasi akademik melalui beasiswa, bantuan biaya pendidikan, atau skema lain sesuai ketentuan.','beasiswa kurang mampu bantuan biaya kuliah tidak mampu ukt gratis']
     ],{publisher:'Pemerintah RI · Peraturan.go.id'}),
-  lawRecord('hukum-mutu-dikti','Permendikbudristek 53/2023','Penjaminan Mutu Pendidikan Tinggi','Pendidikan dan perguruan tinggi','https://www.peraturan.go.id/id/permendikbudristek-no-53-tahun-2023','penjaminan mutu standar nasional dikti sks masa studi tugas akhir skripsi prototipe proyek luar prodi akreditasi',
-    'Mengintegrasikan Standar Nasional Pendidikan Tinggi, beban belajar, alternatif tugas akhir sarjana/terapan, dan sistem penjaminan mutu.',[
-      ['tugas-akhir-alternatif','Ketentuan Standar Kompetensi Lulusan & Proses Pembelajaran','Program sarjana dan sarjana terapan membolehkan tugas akhir berbentuk skripsi, prototipe, proyek, atau bentuk lainnya yang sejenis (individu maupun kelompok), serta memberi keleluasaan pemenuhan SKS di luar program studi.','skripsi tidak wajib alternatif prototipe proyek tugas akhir luar prodi mbkm']
-    ],{publisher:'Kemendikbudristek · Peraturan.go.id',sourceType:'Peraturan menteri'}),
+  lawRecord('hukum-mutu-dikti','Permendiktisaintek 39/2025','Penjaminan Mutu Pendidikan Tinggi dan bentuk tugas akhir','Pendidikan dan perguruan tinggi','https://peraturan.go.id/files/permendiktisaintek-no-39-tahun-2025.pdf#page=12','penjaminan mutu standar nasional dikti tugas akhir skripsi prototipe proyek sarjana',
+    'Peraturan ini menggantikan Permendikbudristek 53/2023 dan perlu dibaca bersama perubahan Permendiktisaintek 10/2026.',[
+      ['tugas-akhir-alternatif','Pasal 18 ayat (9) huruf a dan b','Program sarjana dan sarjana terapan dapat memastikan kompetensi lulusan melalui tugas akhir seperti skripsi, prototipe, atau proyek, atau melalui kurikulum berbasis proyek atau cara lain yang menunjukkan ketercapaian kompetensi. Pelaksanaannya mengikuti kurikulum program studi.','skripsi tidak wajib alternatif prototipe proyek tugas akhir nasional sarjana standar dikti']
+    ],{publisher:'Kemdiktisaintek · Peraturan.go.id',sourceType:'Peraturan menteri'}),
+  lawRecord('hukum-mutu-dikti-2023-arsip','Permendikbudristek 53/2023','Arsip: Penjaminan Mutu Pendidikan Tinggi 2023','Pendidikan dan perguruan tinggi','https://www.peraturan.go.id/id/permendikbudristek-no-53-tahun-2023','arsip dicabut penjaminan mutu pendidikan tinggi',
+    'Peraturan ini telah dicabut oleh Permendiktisaintek 39/2025. Bukan rujukan aktif untuk situasi saat ini.',[],{publisher:'Peraturan.go.id',sourceType:'Arsip peraturan menteri',historical:true}),
   lawRecord('hukum-ppkpt','Permendikbudristek 55/2024','Pencegahan dan Penanganan Kekerasan di Lingkungan Perguruan Tinggi (PPKPT)','Keluarga dan pelindungan','https://www.peraturan.go.id/id/permendikbudristek-no-55-tahun-2024','ppkpt ppks kekerasan kampus perundungan bullying kekerasan seksual fisik psikis diskriminasi intoleransi satgas korban sanksi',
     'Mengatur pencegahan dan penanganan kekerasan fisik, psikis, perundungan, kekerasan seksual, diskriminasi, dan intoleransi di kampus, mencabut Permendikbudristek 30/2021.',[
       ['hak-pelapor','Ketentuan Pelindungan Korban dan Pelapor','Korban, saksi, dan pelapor berhak atas kerahasiaan identitas, jaminan keberlanjutan studi atau pekerjaan, perlindungan dari ancaman fisik/nonfisik, layanan pendampingan pemulihan, serta bebas dari tuntutan hukum atas laporan beriktikad baik.','korban pelapor saksi bullying pelecehan kerahasiaan lanjut studi pemulihan perlindungan'],
@@ -223,14 +225,16 @@ export const legalSources = [
     'Mengatur program, kuota, perjanjian tertulis, pembimbing, hak uang saku, perlindungan jaminan sosial, serta sertifikat peserta pemagangan dalam negeri.',[
       ['hak-peserta','Ketentuan Perjanjian dan Hak Peserta Pemagangan','Penyelenggaraan pemagangan wajib didukung program dan perjanjian pemagangan tertulis serta instruktur; peserta berhak memperoleh fasilitas K3, jaminan sosial, uang saku sesuai perjanjian/ketentuan, dan sertifikat setelah tuntas.','magang pemagangan uang saku gaji perjanjian sertifikat bpjs k3 peserta']
     ],{publisher:'Kemnaker RI · Peraturan.go.id',sourceType:'Peraturan menteri'}),
-  lawRecord('hukum-sewa-hunian','PP 44/1994 & KUH Perdata Sewa','Penghunian Rumah Oleh Bukan Pemilik dan Ketentuan Sewa Kos','Perdata dan sengketa','https://www.peraturan.go.id/id/pp-no-44-tahun-1994','sewa menyewa kos kost kontrakan indekos kamar pemilik kos jual beli usir pindah tangan uang sewa 1548 1576',
+  lawRecord('hukum-sewa-hunian','KUH Perdata · Pasal 1548 dan 1576','Sewa kamar kos dan peralihan kepemilikan rumah','Perdata dan sengketa','https://jdih.mahkamahagung.go.id/legal-product/kitab-undang-undang-hukum-perdata/download/dokumen#page=273','sewa menyewa kos kost kontrakan indekos kamar pemilik kos jual beli usir pindah tangan uang sewa 1548 1576',
     'Rujukan penghunian rumah/kamar sewa berdasarkan hubungan sewa-menyewa tertulis atau lisan, kewajiban kedua pihak, serta perlindungan penyewa saat bangunan dijual.',[
-      ['jual-sewa','Pasal 1548 & 1576 KUH Perdata dan PP 44/1994','Sewa-menyewa mengikat pemilik menyerahkan kamar/rumah layak huni dalam jangka waktu tertentu dengan imbalan uang sewa (Pasal 1548 KUH Perdata). Berdasarkan Pasal 1576 KUH Perdata, dijualnya atau beralihnya kepemilikan bangunan sewa tidak otomatis memutus perjanjian sewa yang sedang berjalan, kecuali diperjanjikan lain sebelumnya.','kos kost kontrakan dijual pemilik baru diusir sewa kamar putus tengah jalan']
-    ],{publisher:'Pemerintah RI · Peraturan.go.id',sourceType:'Peraturan pemerintah',serviceIds:['bphn']}),
-  lawRecord('hukum-paten-2024','UU 65/2024 (jo. UU 13/2016)','Paten dan Pelindungan Invensi Teknologi','Hak kekayaan intelektual','306515/uu-no-65-tahun-2024','paten paten sederhana invensi teknologi tugas akhir prototipe inovasi hki djki software karya penemuan',
+      ['jual-sewa','KUH Perdata Pasal 1548 dan 1576','Sewa menyewa memberi kenikmatan atas suatu barang untuk jangka waktu tertentu dengan pembayaran harga yang disanggupi. Penjualan barang sewaan tidak dengan sendirinya memutus perjanjian sewa yang sedang berjalan, kecuali telah diperjanjikan sebagaimana diatur dalam Pasal 1576.','kos kost kontrakan dijual pemilik baru diusir sewa kamar putus tengah jalan']
+    ],{publisher:'JDIH Mahkamah Agung RI',sourceType:'Naskah KUH Perdata',serviceIds:['bphn']}),
+  lawRecord('hukum-sewa-1994-arsip','PP 44/1994','Arsip: Penghunian Rumah oleh Bukan Pemilik','Perdata dan sengketa','https://peraturan.go.id/id/pp-no-44-tahun-1994','arsip sewa penghunian 1994 dicabut',
+    'PP 44/1994 telah dicabut oleh PP 14/2016 dan tidak digunakan sebagai dasar aturan sewa saat ini.',[],{publisher:'Peraturan.go.id',historical:true}),
+  lawRecord('hukum-paten-2024','UU 65/2024 (jo. UU 13/2016)','Perubahan Ketiga UU Paten dan Pelindungan Invensi Teknologi','Hak kekayaan intelektual','306515/uu-no-65-tahun-2024','paten paten sederhana invensi teknologi tugas akhir prototipe inovasi hki djki software karya penemuan',
     'Mengatur pelindungan paten dan paten sederhana atas invensi teknologi serta perubahan ketiga terhadap UU 13/2016.',[
       ['lingkup-paten','Undang-Undang Paten & Perubahan UU 65/2024','Invensi di bidang teknologi berupa produk atau proses baru yang memiliki langkah inventif serta dapat diterapkan dalam industri dapat diajukan perlindungannya sebagai paten (atau paten sederhana) kepada DJKI.','daftar paten invensi teknologi prototipe inovasi djki paten sederhana']
-    ],{published:'2024-10-28',effective:'2024-10-28'}),
+    ],{published:'2024-10-28',effective:'2024-10-28',amends:['UU 13/2016']}),
   lawRecord('hukum-desain-industri','UU 31/2000','Desain Industri','Hak kekayaan intelektual','https://www.peraturan.go.id/id/uu-no-31-tahun-2000','desain industri hak desain produk kriya bentuk tampilan hki djki karya seni produk kreatif',
     'Melindungi kreasi berbentuk konfigurasi, garis, atau warna produk yang memberikan kesan estetis dan dapat dipakai untuk menghasilkan suatu barang.',[
       ['hak-desain','Hak Eksklusif Desain Industri','Hak desain industri diberikan kepada pendesain atas kreasi desain baru yang tidak sama dengan pengungkapan sebelumnya selama jangka waktu perlindungan resmi sejak tanggal penerimaan permohonan.','desain industri produk kreatif kemasan hki djki baru']
@@ -253,12 +257,12 @@ export const legalServices = [
 ];
 
 const campusWords = /\b(?:kampus|telkom|akademik|iGracias|sks|krs|prs|sirama|tsc|ipk|dosen|semester|beasiswa|perkuliahan|wisuda|lab|laboratorium|praktikum|aslab|asprak|ukm|ormawa|tak|eprt|lac|asrama|dorm|dormitory|telkomedika|klinik|ppkpt|ppks|plagiat|plagiarisme|yudisium|skripsi|tugas akhir|mbkm|wrap|rpl|fast track|btp|cdc|celoe|lms|openlib|open library|bebas pustaka|evaluasi studi|drop out|cumlaude|up3|sdp2|cicilan|ukt|tuc)\b/i;
-const legalWords = /\b(?:uu|kuhp|kuhap|ite|pidana|perdata|perceraian|wasiat|warisan|pkwt|phk|ump|umk|refund|retur|kdrt|tpks|bpsk|ombudsman|ppid|polisi|advokat|wanprestasi|perseroan|arbitrase|merek|pencurian|penipuan|ditangkap|tersangka|perjanjian|hukum|ketenagakerjaan|kepolisian|pengadilan|perkawinan|hak cipta|data pribadi|konsumen|ganti rugi|kontrak kerja|pelayanan publik|jasa keuangan|belanja online|marketplace|lokapasar|kartu keluarga|helm sni|akta kelahiran|pasien|bpjs|limbah|amdal|kppu|hak asasi|kos|kost|sewa rumah|sewa kamar|indekos|paten|desain industri|pemagangan|pendidikan tinggi|integritas akademik)\b/i;
+const legalWords = /\b(?:uu|kuhp|kuhap|ite|pidana|perdata|perceraian|wasiat|warisan|pkwt|phk|ump|umk|refund|retur|kdrt|tpks|bpsk|ombudsman|ppid|polisi|advokat|wanprestasi|perseroan|arbitrase|merek|pencurian|penipuan|ditangkap|tersangka|perjanjian|hukum|ketenagakerjaan|kepolisian|pengadilan|perkawinan|hak cipta|data pribadi|konsumen|ganti rugi|kontrak kerja|pelayanan publik|jasa keuangan|belanja online|marketplace|lokapasar|kartu keluarga|helm sni|akta kelahiran|pasien|bpjs|limbah|amdal|kppu|hak asasi|kos|kost|sewa rumah|sewa kamar|indekos|paten|desain industri|pemagangan|pendidikan tinggi|integritas akademik|sistem elektronik|penyelenggara sistem|menggandakan|izin karya|fabrikasi|falsifikasi|membentuk organisasi|identitas pelapor|potongan buku)\b/i;
 
 export function claimDomain(value, question = '') {
   if (value === 'law' || value === 'campus') return value;
   const campus = campusWords.test(question);
-  const law = legalWords.test(question);
+  const law = legalWords.test(question) || /\b(?:pp|perpres|permendiktisaintek|permendikbudristek|permendag|permenaker|permenkum)\s+(?:no(?:mor)?\.?\s*)?\d/i.test(question);
   return campus === law ? 'auto' : law ? 'law' : 'campus';
 }
 

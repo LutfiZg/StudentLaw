@@ -142,5 +142,44 @@ export const practicalSources = [
     evidence:[
       ['dasar','Naskah peraturan, hlm. 4 dan 8; Lampiran II','Naskah mengatur penyediaan Akomodasi yang Layak. Bentuk dukungan didasarkan pada asesmen fungsional oleh satuan pendidikan; daftar bentuk akomodasi ada di Lampiran II.','akomodasi disabilitas kuliah asesmen fungsional pendidikan tinggi aksesibilitas']
     ]
+  }),
+  pathway({
+    id:'surat-aktif-mahasiswa-toss',title:'Surat keterangan mahasiswa aktif melalui TOSS',
+    publisher:desk,topic:'Akademik',image:'office',
+    url:'https://servicedesk.telkomuniversity.ac.id/faq/ke-mana-saya-bisa-meminta-surat-keterangan-mahasiswa-aktif/',
+    guideUrl:'https://toss.telkomuniversity.ac.id/',
+    summary:'IT Service Desk mengarahkan permohonan surat keterangan mahasiswa aktif ke layanan fakultas melalui TOSS.',
+    gap:'Panduan tidak menunjukkan status permohonan, lama proses, atau apakah surat sudah ditandatangani. Cek permohonan di TOSS atau ke unit akademik fakultas.',
+    serviceIds:['laa','baa'],
+    tags:'surat keterangan mahasiswa aktif skma surat aktif kuliah minta beasiswa toss fakultas fif pengajuan',
+    evidence:[
+      ['alur','FAQ: Ke Mana Saya Bisa Meminta Surat Keterangan Mahasiswa Aktif?','Ajukan surat keterangan mahasiswa aktif ke fakultas melalui Telkom University One Stop Service (TOSS).','minta surat aktif kuliah skma fakultas fif toss beasiswa']
+    ]
+  }),
+  pathway({
+    id:'pedoman-lpj-ormawa',title:'Batas waktu laporan pertanggungjawaban (LPJ) kegiatan ormawa',
+    publisher:'Universitas Telkom · SEKAWAN Fakultas Informatika',topic:'UKM & Ormawa',image:'campus',
+    category:'Peraturan',authority:'regulation',version:'PU.010/MHS7/KMH-KKM/2021',
+    url:'https://laak-fif.telkomuniversity.ac.id/aturan/pedoman-ormawa',
+    summary:'Pedoman organisasi kemahasiswaan memuat kewajiban menyerahkan laporan kegiatan secara tertulis paling lambat 14 hari kalender setelah kegiatan.',
+    gap:'Konfirmasi format, kanal pengiriman, serta ketentuan khusus kegiatan kepada pembina dan Direktorat Kemahasiswaan.',
+    serviceIds:['orgs','ditmawa'],
+    tags:'lpj ormawa laporan pertanggungjawaban himpunan ukm bem acara kegiatan tenggat batas laporan 14 hari kalender',
+    evidence:[
+      ['tenggat','Pasal 12 ayat (6), Pasal 17 huruf f, dan Pasal 21 ayat (4)','Ormawa menyampaikan laporan kegiatan secara tertulis paling lambat 14 hari kalender setelah kegiatan. Untuk kegiatan yang mendapat izin atau rekomendasi, pedoman juga menetapkan tenggat yang sama.','lpj tenggat deadline 14 hari kalender laporan tertulis kegiatan himpunan']
+    ]
+  }),
+  pathway({
+    id:'akomodasi-kompetisi-telu',title:'Syarat akomodasi dan apresiasi kompetisi mahasiswa',
+    publisher:'Universitas Telkom · SEKAWAN Fakultas Informatika',topic:'Kemahasiswaan',image:'campus',
+    category:'Peraturan',authority:'regulation',version:'KR.292/KMH02/KMH/2023',
+    url:'https://laak-fif.telkomuniversity.ac.id/aturan/akomodasi-kompetisi',
+    summary:'Keputusan membedakan skema Belmawa dan kompetisi mandiri. Ketentuan dan tabelnya memuat kategori prestasi, termasuk finalis pada skema tertentu.',
+    gap:'Menjadi finalis tidak otomatis menjamin dana perjalanan di muka. Konfirmasi skema, bukti, dan jadwal pengajuan kepada Direktorat Kemahasiswaan.',
+    serviceIds:['ditmawa'],
+    tags:'akomodasi biaya transport lomba kompetisi nasional finalis lomba nasional dana prestasi belmawa mandiri pembimbing',
+    evidence:[
+      ['cakupan','Lampiran Bab III dan tabel Akomodasi Kompetisi','Periksa kategori kompetisi dan bukti yang diminta. Tabel Belmawa mencantumkan kategori finalis; besaran dan ketentuan tidak dapat disamakan dengan kompetisi mandiri atau pendanaan perjalanan di muka.','akomodasi biaya finalis lomba nasional transport dana pengajuan prestasi belmawa']
+    ]
   })
 ];
