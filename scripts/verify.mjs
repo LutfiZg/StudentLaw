@@ -583,44 +583,41 @@ assert.equal(unsupportedClaimReason('Nomor WA pribadiku dibagikan ke sponsor. Ba
 console.log('Lulus: KT2 berbukti per publikasi, pemisahan KT1, dan penolakan jujur di luar cakupan.');
 
 try {
-  let calls = 0;
-  let malformedFirst = false;
+  let compareCalls = 0;
+  let badSummary = false;
   globalThis.fetch = async (url,opts) => {
     assert.equal(url,ai.AI_API_URL);
     const input=JSON.parse(JSON.parse(opts.body).messages[1].content);
-    calls++;
-    if(calls===1){
-      const a=input.evidence.find(row=>row.source_id==='pedoman-cuti-2026');
-      const b=input.evidence.find(row=>row.source_id==='cuti-akademik');
-      assert.ok(a && b,'Evidence must include the two sources before the second pass');
-      if (malformedFirst) return Response.json({choices:[{message:{content:'{'} }]});
-      return Response.json({choices:[{message:{content:JSON.stringify({status:'conditional',summary:{text:'Kedua sumber membahas cuti.',evidence_ids:[a.id,b.id]},
-        claims:[{statement:'Pedoman dan panduan menyebut syarat tingkat awal.',evidence_ids:[a.id,b.id]}],requirements:[],missing_information:[],comparison:null})}}]});
-    }
+    compareCalls++;
     assert.equal(input.sources.length,2);
     assert.deepEqual(input.sources.map(row=>row.id),['pedoman-cuti-2026','cuti-akademik']);
     const [a,b]=input.sources;
+    const summary={text:'Kedua sumber membahas syarat tingkat.',evidence_ids:[a.snippets[0].id,b.snippets[0].id]};
+    if (badSummary) summary.evidence_ids=['unrecognized'];
     return Response.json({choices:[{message:{content:JSON.stringify({rows:[{aspect:'Syarat cuti',cells:[
       {text:'Periksa aturan tingkat pertama.',evidence_ids:[a.snippets[0].id]},
       {text:'Periksa panduan prosedur.',evidence_ids:[b.snippets[0].id]}]}],
-      recommendation:{source_id:a.id,reason:'Pedoman berlaku untuk konteks ujian ini.',evidence_ids:[a.snippets[0].id]}})}}]});
+      recommendation:{source_id:a.id,reason:'Pedoman berlaku untuk konteks ini.',evidence_ids:[a.snippets[0].id]},
+      summary,confirmation_question:'Kapan mahasiswa pernah mengajukan cuti?'})}}]});
   };
-  const response=await run({...payload,query:'Apakah mahasiswa S1 semester pertama bisa cuti? Bandingkan Pedoman Akademik dan panduan cuti.',sourceIds:['pedoman-cuti-2026','cuti-akademik'],compare:true,internet:false},'repeat-kt2');
-  const improved=(await response.json()).result;
+  const request={...payload,query:'Apakah mahasiswa S1 semester pertama bisa cuti? Bandingkan Pedoman Akademik dan panduan cuti.',sourceIds:['pedoman-cuti-2026','cuti-akademik'],compare:true,internet:false};
+  const response=await run(request,'dedicated-kt2');
+  const result=(await response.json()).result;
   assert.equal(response.status,200);
-  assert.equal(calls,2);
-  assert.equal(improved.kt2.comparison.rows[0].aspect,'Syarat cuti');
-  assert.equal(improved.kt2.comparison.recommendation.sourceId,'pedoman-cuti-2026');
-  malformedFirst = true;
-  calls = 0;
-  const partial = await run({...payload,query:'Apakah mahasiswa S1 semester pertama bisa cuti? Bandingkan Pedoman Akademik dan panduan cuti.',sourceIds:['pedoman-cuti-2026','cuti-akademik'],compare:true,internet:false},'malformed-kt2');
+  assert.equal(compareCalls,1);
+  assert.equal(result.kt2.comparison.rows[0].aspect,'Syarat cuti');
+  assert.equal(result.kt2.comparison.recommendation.sourceId,'pedoman-cuti-2026');
+  assert.equal(result.kt3.question,'Kapan mahasiswa pernah mengajukan cuti?');
+  badSummary = true;
+  compareCalls = 0;
+  const partial = await run(request,'partial-kt2');
   const partialResult=(await partial.json()).result;
   assert.equal(partial.status,200);
-  assert.equal(calls,2);
-  assert.match(partialResult.retrieval.warning,/Ringkasan AI belum dapat diverifikasi/);
+  assert.equal(compareCalls,1);
+  assert.match(partialResult.retrieval.warning,/inti jawaban AI belum dapat diverifikasi/);
   assert.equal(partialResult.kt2.comparison.rows[0].aspect,'Syarat cuti');
 } finally {globalThis.fetch = realFetch;}
-console.log('Lulus: satu pengulangan KT2 terfokus bila analisis awal melewatkan tabel.');
+console.log('Lulus: permintaan KT2 memakai satu panggilan, tetap dapat bekerja jika ringkasan tak dapat divalidasi.');
 
 const noChoice=structuredClone(checkedComparison);
 noChoice.comparison.recommendation=null;
