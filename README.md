@@ -10,15 +10,15 @@ Gunakan Node.js 24 atau yang lebih baru. Jalankan perintah dari direktori proyek
 npm run dev
 ```
 
-Salin `.env.example` ke `.env` jika perlu menguji konfigurasi server. Jalankan `node --env-file=.env scripts/dev.mjs` untuk memuat berkas tersebut. CMS lokal memakai SQLite. Aplikasi terbit memakai Cloudflare Workers dan D1.
+Salin `.env.example` ke `.env` jika perlu menguji konfigurasi server. Jalankan `node --env-file=.env scripts/dev.mjs` untuk memuat berkas tersebut. CMS lokal memakai SQLite. Aplikasi terbit memakai Netlify, Netlify Functions, dan Netlify DB (Postgres).
 
-`npm run check` menguji pencarian, pembatasan akses, pengelolaan versi, status rujukan, dan kontrak analisis. `npm run build` membuat modul Worker dan manifest penerbitan.
+`npm run check` menguji pencarian, pembatasan akses, pengelolaan versi, status rujukan, dan kontrak analisis. `npm run build` membuat bundel aplikasi dan Netlify Functions.
 
 ## Analisis dan privasi
 
 Atur `AI_ENABLED`, `AI_API_URL`, `AI_API_KEY`, dan `AI_MODEL` di lingkungan server. Kunci harus berupa secret server. Untuk mengizinkan penggunaan AI oleh tamu, atur `AI_GUEST_ENABLED=true` dan rahasia `AI_QUOTA_SECRET`. Konfigurasi yang didukung memakai endpoint Chat Completions standar dan model yang ditetapkan di `AI_MODEL`. Jangan letakkan secret di repositori, log, atau kode yang dimuat browser.
 
-Analisis hanya dimulai sesudah pengguna menyetujui pengiriman pertanyaan, konteks minimum, dan bukti ke penyedia AI. Hasil mengikuti kontrak KT1–KT3 beserta ID bukti yang divalidasi server. Rujukan terkurasi diambil dari D1, dengan katalog bawaan sebagai pemulihan jika penyimpanan belum tersedia. Basis data awal diisi idempoten setelah migrasi schema. Jawaban tanpa bukti dapat dihentikan sebelum memanggil penyedia. Setiap ID rujukan yang dikembalikan model harus cocok dengan bukti server. Batas permintaan memakai penghitung tanpa menyimpan pertanyaan. Catatan, pilihan sumber, jawaban konfirmasi, dan draf berada di memori halaman.
+Analisis hanya dimulai sesudah pengguna menyetujui pengiriman pertanyaan, konteks minimum, dan bukti ke penyedia AI. Hasil mengikuti kontrak KT1–KT3 beserta ID bukti yang divalidasi server. Rujukan terkurasi diambil dari Netlify DB (Postgres), dengan katalog bawaan sebagai pemulihan jika penyimpanan belum tersedia. Basis data awal diisi idempoten setelah migrasi schema. Jawaban tanpa bukti dapat dihentikan sebelum memanggil penyedia. Setiap ID rujukan yang dikembalikan model harus cocok dengan bukti server. Batas permintaan memakai penghitung tanpa menyimpan pertanyaan. Catatan, pilihan sumber, jawaban konfirmasi, dan draf berada di memori halaman.
 
 Pencarian web opsional dapat diatur melalui `AI_INTERNET_ENABLED`. Server hanya mengirim kata kunci topik yang sudah ditentukan ke situs resmi yang diizinkan. Publikasi ditemukan melalui pencarian WordPress dan diperiksa menggunakan data publikasi atau laman aslinya. Temuan baru berstatus perlu ditinjau, dapat diperbandingkan dalam sesi, dan dapat dijadikan draf kurasi oleh editor. Situs yang tidak dapat diakses ditandai pada panel penelusuran.
 
