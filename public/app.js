@@ -1103,7 +1103,16 @@ async function analyze() {
     sourceIds:session.sourceIds,consent:true,internet:session.internet && data.internet};
   Object.assign(session,{aiLoading:true,aiError:'',aiResult:null,reviewed:false,confirmMessage:'',inspected:false});
   render('tab-evidence');
-  scrollTarget(document.getElementById('claim-panel'),'start');
+  const pending = document.querySelector('.claim-scan[data-state="pending"]');
+  if (pending) {
+    const bounds = pending.getBoundingClientRect();
+    const top = Math.max(0,header.getBoundingClientRect().bottom) + 12;
+    const bottomDock = document.querySelector('.mobile-tabs')?.getBoundingClientRect();
+    const bottom = bottomDock?.height ? bottomDock.top - 12 : innerHeight - 12;
+    if (bounds.top < top || bounds.bottom > bottom) {
+      window.scrollBy({top:bounds.top-top,behavior:'instant'});
+    }
+  }
   try {
     const output = await api('/api/analyze',payload,aiController.signal);
     if (id === runId) {

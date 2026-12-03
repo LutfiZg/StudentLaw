@@ -289,7 +289,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .claim-scan.is-sweeping .scan-lens { animation: claim-sweep 340ms var(--press-curve) both; }
-  .claim-scan[data-state="pending"] .scan-lens { animation: claim-pulse 1650ms ease-in-out infinite; }
+  .claim-scan[data-state="pending"] .scan-lens { animation: claim-pulse 1280ms var(--press-curve) infinite; }
   .claim-evidence-flow:has(.claim-scan.is-sweeping) > :is(.quick-proof, .source-inspection) {
     animation: claim-evidence-arrive 180ms var(--press-curve) both;
   }
@@ -299,7 +299,8 @@
   100% { opacity: 1; transform: translateX(0); }
 }
 @keyframes claim-pulse {
-  50% { opacity: .48; }
+  0%, 100% { opacity: .82; transform: translate(0, 0); }
+  45%, 58% { opacity: 1; transform: translate(-12px, -7px); }
 }
 @keyframes claim-evidence-arrive {
   0% { opacity: .85; transform: translateY(4px); }
