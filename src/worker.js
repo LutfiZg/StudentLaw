@@ -1,4 +1,4 @@
-import {categories, official, selectEvidence, sourceEvidence, findSources, services} from '../public/catalogue.js';
+import {categories, official, selectEvidence, sourceEvidence, findSources, services, unsupportedClaimReason} from '../public/catalogue.js';
 import {readKnowledge} from './knowledge.js';
 import {claimDomain,sourcesForDomain} from '../public/law.js';
 import {searchOfficialInternet} from './internet.js';
@@ -201,7 +201,9 @@ const providerInstruction = [
   'Pisahkan klaim, syarat, dan ketidakpastian. Bedakan aturan kampus dan hukum Indonesia, tanggal terbit dan berlaku, serta fakta umum dan kasus pribadi. Jika aturan berubah, minta tanggal kejadian. Temuan internet hanya petunjuk awal.',
   'Kutip ID bukti persis. Jangan menebak pasal, URL, atau hasil kasus. Bila bukti tidak cukup, jawab insufficient dan sebutkan apa yang perlu dikonfirmasi.',
   'Keluarkan hanya JSON: {"status":"answered|conditional|insufficient","summary":{"text":"inti jawaban","evidence_ids":["id"]},"claims":[{"statement":"klaim","evidence_ids":["id"],"scope":"","limitation":""}],"requirements":[{"text":"syarat","evidence_ids":["id"]}],"missing_information":["hal yang belum jelas"],"confirmation_question":"satu pertanyaan netral"}',
-  'Maksimal empat entri per daftar agar jawaban lengkap dan terstruktur. Setiap klaim dan syarat memerlukan bukti. Jika tidak cukup bukti, daftar klaim, syarat, dan ID ringkasan boleh kosong.'
+  'Maksimal tiga klaim dan dua syarat. Setiap klaim dan syarat memerlukan bukti. Jika tidak cukup bukti, daftar klaim, syarat, dan ID ringkasan boleh kosong.',
+  'Tambahkan properti comparison bila dua publikasi relevan untuk pertanyaan yang sama: {"source_ids":["ID publikasi A","ID publikasi B"],"rows":[{"aspect":"perbedaan yang penting bagi pengguna","cells":[{"text":"apa yang disebut A","evidence_ids":["ID kutipan A"]},{"text":"apa yang disebut B","evidence_ids":["ID kutipan B"]}]}]}. Pakai satu sampai tiga aspek singkat yang khas untuk pertanyaan, misalnya cara, syarat, waktu berlaku, atau siapa yang dicakup. Jangan sekadar menyalin metadata, jangan menentukan pemenang atau membuat keputusan bagi pengguna, dan jangan mengisi sel yang tidak didukung; gunakan null. Teks tiap sel hanya merujuk ke ID kutipan dari publikasinya sendiri. Jika pasangan tidak sebanding, atau hanya satu sumber yang punya bukti relevan, gunakan comparison:null. Satu dokumen tidak boleh dipasangkan dengan salinan yang sama. Terbit bukan berarti mulai berlaku.',
+  'Opsional: di dalam comparison, sertakan recommendation: {"source_id":"ID publikasi yang disarankan","reason":"alasan singkat sesuai konteks yang jelas","evidence_ids":["ID bukti dari publikasi yang disarankan"]}. Gunakan null bila konteks belum diketahui, fungsi kedua sumber saling melengkapi, atau bukti belum cukup. Saran hanya untuk memeriksa sumber terlebih dahulu; pengguna tetap memilih.'
 ].join(' ');
 
 async function quotaHash(value,secret) {
@@ -262,6 +264,8 @@ async function analyze(request,env,ctx = {}) {
   const study = text(input?.study,70);
   if (query.length < 8 || input?.consent !== true) return fail('Tulis pertanyaan yang jelas dan setujui pemrosesan untuk menjalankan AI.',400);
   if ([query,scope,study,period].some(pii)) return fail('Hapus identitas pribadi, nomor kontak, dan tautan dari pertanyaan atau konteks.',400);
+  const unsupported = unsupportedClaimReason(query);
+  if (unsupported) return fail(unsupported,422);
   const suppliedIds = Array.isArray(input.sourceIds) ? input.sourceIds.filter(id=>typeof id==='string').slice(0,4) : [];
   const published = await publicItems(env).catch(()=>[]);
   const {items,origin:database} = await readKnowledge(env.DB,published);
@@ -308,18 +312,21 @@ async function analyze(request,env,ctx = {}) {
   if (!evidence.length) return fallback('Penelusuran ini belum menemukan bagian sumber yang cukup untuk menjawab pertanyaan.');
 
   const invalidResult = () => fallback('Rujukan yang ditemukan dapat diperiksa langsung.','Keluaran AI belum dapat dicocokkan dengan rujukan.');
-  const modelEvidence = evidence.slice(0,domain==='law' ? 5 : 7);
+  const evidenceBudget = domain==='law' ? 5 : 7;
+  // Keep at least one official web excerpt when one was actually read.
+  const webSlots = Math.min(2,webProof.length);
+  const modelEvidence = [...primary.slice(0,evidenceBudget-webSlots),...webProof.slice(0,webSlots)];
   const signal = AbortSignal.timeout(25000);
   let response;
   try {
     response = await fetch(env.AI_API_URL,{
       method:'POST', headers:{Accept:'application/json','Content-Type':'application/json','User-Agent':'StudentLaw/4 (Telusur Claim)',Authorization:'Bearer ' + env.AI_API_KEY},
       body:JSON.stringify({
-        model:env.AI_MODEL,stream:false,max_tokens:1200,response_format:{type:'json_object'},
+        model:env.AI_MODEL,stream:false,max_tokens:1600,response_format:{type:'json_object'},
         messages:[
           {role:'system',content:providerInstruction},
-          {role:'user',content:JSON.stringify({query,scope,study,period,evidence:modelEvidence.map(({id,title,location,text,scope,version,effective,period,origin})=>({
-            id,title,location,text,scope,version,effective,period,origin
+          {role:'user',content:JSON.stringify({query,scope,study,period,evidence:modelEvidence.map(({id,sourceId,title,location,text,scope,version,published,effective,period,origin,authority})=>({
+            id,source_id:sourceId,title,location,text,scope,version,published,effective,period,origin,authority
           }))})}
         ]
       }),

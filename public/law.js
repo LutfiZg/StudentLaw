@@ -259,10 +259,17 @@ export const legalServices = [
 const campusWords = /\b(?:kampus|telkom|akademik|iGracias|sks|krs|prs|sirama|tsc|ipk|dosen|semester|beasiswa|perkuliahan|wisuda|lab|laboratorium|praktikum|aslab|asprak|ukm|ormawa|tak|eprt|lac|asrama|dorm|dormitory|telkomedika|klinik|ppkpt|ppks|plagiat|plagiarisme|yudisium|skripsi|tugas akhir|mbkm|wrap|rpl|fast track|btp|cdc|celoe|lms|openlib|open library|bebas pustaka|evaluasi studi|drop out|cumlaude|up3|sdp2|cicilan|ukt|tuc)\b/i;
 const legalWords = /\b(?:uu|kuhp|kuhap|ite|pidana|perdata|perceraian|wasiat|warisan|pkwt|phk|ump|umk|refund|retur|kdrt|tpks|bpsk|ombudsman|ppid|polisi|advokat|wanprestasi|perseroan|arbitrase|merek|pencurian|penipuan|ditangkap|tersangka|perjanjian|hukum|ketenagakerjaan|kepolisian|pengadilan|perkawinan|hak cipta|data pribadi|konsumen|ganti rugi|kontrak kerja|pelayanan publik|jasa keuangan|belanja online|marketplace|lokapasar|kartu keluarga|helm sni|akta kelahiran|pasien|bpjs|limbah|amdal|kppu|hak asasi|kos|kost|sewa rumah|sewa kamar|indekos|paten|desain industri|pemagangan|pendidikan tinggi|integritas akademik|sistem elektronik|penyelenggara sistem|menggandakan|izin karya|fabrikasi|falsifikasi|membentuk organisasi|identitas pelapor|potongan buku)\b/i;
 
+export function privacyIssue(question) {
+  const q = String(question ?? '').normalize('NFKC').toLowerCase();
+  return /\b(?:privasi|data pribadi|hak koreksi data|pengendali data|pelindungan data|perlindungan data)\b/.test(q) ||
+    (/\b(?:memajang|dipajang|membagikan|dibagikan|menyebar|disebar|disebarkan|minta|diminta|disimpan|mengoreksi|koreksi|menghapus|dihapus|diunggah|unggah|diturunkan|dicantumkan)\b/.test(q) &&
+      /\b(?:nama|nomor rekening|daftar penerima|nomor mahasiswa|ktp|nomor whatsapp|kontak hp|kontak pribadi|cctv|foto|video promosi|tunggakan ukt)\b/.test(q));
+}
+
 export function claimDomain(value, question = '') {
   if (value === 'law' || value === 'campus') return value;
   const campus = campusWords.test(question);
-  const law = legalWords.test(question) || /\b(?:pp|perpres|permendiktisaintek|permendikbudristek|permendag|permenaker|permenkum)\s+(?:no(?:mor)?\.?\s*)?\d/i.test(question);
+  const law = privacyIssue(question) || legalWords.test(question) || /\b(?:pp|perpres|permendiktisaintek|permendikbudristek|permendag|permenaker|permenkum)\s+(?:no(?:mor)?\.?\s*)?\d/i.test(question);
   return campus === law ? 'auto' : law ? 'law' : 'campus';
 }
 

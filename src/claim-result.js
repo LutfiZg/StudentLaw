@@ -8,6 +8,45 @@ function withIds(raw,lookup,limit = 4) {
   return [...new Set(raw)];
 }
 
+// A cell can only quote evidence from its own publication. An unsupported
+// cell is null, never a synthesized statement that the publication is silent.
+function validateComparison(raw, lookup) {
+  if (!raw || !Array.isArray(raw.source_ids) || raw.source_ids.length !== 2 ||
+      raw.source_ids.some(id=>typeof id!=='string') || new Set(raw.source_ids).size !== 2 ||
+      !Array.isArray(raw.rows) || raw.rows.length < 1 || raw.rows.length > 3) return null;
+  const sourceIds = raw.source_ids;
+  const rows = [];
+  const covered = new Set();
+  const labels = new Set();
+  for (const row of raw.rows) {
+    const aspect = boundedString(row?.aspect,75);
+    const key = aspect.toLowerCase();
+    if (!aspect || labels.has(key) || !Array.isArray(row?.cells) || row.cells.length !== 2) return null;
+    labels.add(key);
+    const cells = [];
+    for (const [i,cell] of row.cells.entries()) {
+      if (cell === null) { cells.push(null); continue; }
+      const text = boundedString(cell?.text,240);
+      const evidenceIds = withIds(cell?.evidence_ids,lookup,2);
+      const id = sourceIds[i];
+      if (!text || !evidenceIds?.length || evidenceIds.some(e=>lookup.get(e)?.sourceId!==id)) return null;
+      cells.push({text,evidenceIds});
+      covered.add(id);
+    }
+    if (!cells.some(Boolean)) return null;
+    rows.push({aspect,cells});
+  }
+  if (covered.size!==2) return null;
+  const suggested = raw.recommendation;
+  const recommendationEvidence = withIds(suggested?.evidence_ids,lookup,2);
+  const reason = boundedString(suggested?.reason,240);
+  const id = suggested?.source_id;
+  const recommendation = sourceIds.includes(id) && reason && recommendationEvidence?.length &&
+    recommendationEvidence.every(ref=>lookup.get(ref)?.sourceId===id)
+    ? {sourceId:id,reason,evidenceIds:recommendationEvidence} : null;
+  return {sourceIds,rows,recommendation};
+}
+
 export function validateClaim(raw,evidence) {
   const state = raw?.status;
   if (!resultStates.has(state)) return null;
@@ -27,11 +66,16 @@ export function validateClaim(raw,evidence) {
   if (claims.some(row=>!row.statement || !row.evidenceIds?.length) || requirements.some(row=>!row.text || !row.evidenceIds?.length)) return null;
   const cited = new Set([...summary.evidenceIds,...claims.flatMap(row=>row.evidenceIds),...requirements.flatMap(row=>row.evidenceIds)]);
   const known = [...cited].map(id=>lookup.get(id));
+  const comparison = validateComparison(raw.comparison,lookup);
+  if (comparison) {
+    for (const row of comparison.rows) for (const cell of row.cells) for (const id of cell?.evidenceIds ?? []) cited.add(id);
+    for (const id of comparison.recommendation?.evidenceIds ?? []) cited.add(id);
+  }
   const provisional = known.some(row=>row.origin==='internet') && !known.some(row=>row.origin!=='internet');
   return {
     status:provisional && state === 'answered' ? 'conditional' : state,summary,claims,requirements,
     missingInformation:missing.map((value,index)=>({id:'belum-' + (index+1),description:boundedString(value,320)})).filter(row=>row.description),
-    nextQuestion:boundedString(raw.confirmation_question,420),evidence:known
+    nextQuestion:boundedString(raw.confirmation_question,420),evidence:[...cited].map(id=>lookup.get(id)),comparison
   };
 }
 
@@ -48,8 +92,18 @@ export function composeClaim({analysis,origin,query,context,sourceIds,database,o
   const compareSources = [...new Set([...sourceIds,...selected.map(item=>item.id)])]
     .filter(id=>byId.has(id) && byId.get(id).state !== 'inaccessible').slice(0,2);
   const citedSources = analysis.evidence;
+  const comparedItems = (analysis.comparison?.sourceIds ?? []).map(id=>byId.get(id));
+  const publicationKey = item => {
+    try { const url = new URL(item.url); return (url.origin + url.pathname.replace(/\/$/,'') + url.search).toLowerCase(); }
+    catch { return ''; }
+  };
+  const comparison = origin==='ai' && comparedItems.length===2 &&
+      comparedItems.every(item=>item && (!item.state || item.state==='ok') && !item.historical) &&
+      publicationKey(comparedItems[0]) && publicationKey(comparedItems[1]) && publicationKey(comparedItems[0])!==publicationKey(comparedItems[1])
+    ? analysis.comparison : null;
+  const answerEvidenceIds = new Set([...analysis.summary.evidenceIds,...analysis.claims.flatMap(row=>row.evidenceIds),...analysis.requirements.flatMap(row=>row.evidenceIds)]);
   return {
-    schemaVersion:'2.1',origin,query,context,status:analysis.status,summary:analysis.summary,
+    schemaVersion:'2.2',origin,query,context,status:analysis.status,summary:analysis.summary,
     answer:analysis.summary.text,points:analysis.claims.map(row=>({text:row.statement,citations:row.evidenceIds})),
     uncertainty:analysis.missingInformation[0]?.description || '',nextQuestion:analysis.nextQuestion,
     claims:analysis.claims,requirements:analysis.requirements,missingInformation:analysis.missingInformation,
@@ -57,8 +111,8 @@ export function composeClaim({analysis,origin,query,context,sourceIds,database,o
       id,title,url,scope,period,published,effective,version,sourceType,state,publisher,origin:origin || database
     })),
     retrieval:{database:{origin:database,sourceCount:new Set(evidence.filter(row=>row.origin!=='internet').map(row=>row.sourceId)).size},internet:online,warning},
-    kt1:{available:true,claimIds:analysis.claims.map(row=>row.id),evidenceIds:citedSources.map(row=>row.id)},
-    kt2:{available:compareSources.length===2,sourceIds:compareSources},
+    kt1:{available:true,claimIds:analysis.claims.map(row=>row.id),evidenceIds:citedSources.map(row=>row.id).filter(id=>answerEvidenceIds.has(id))},
+    kt2:{available:Boolean(comparison) || compareSources.length===2,sourceIds:comparison?.sourceIds ?? compareSources,comparison},
     kt3:{available:analysis.missingInformation.length>0 || Boolean(analysis.nextQuestion),recipientIds:recipients,
       missingInformationIds:analysis.missingInformation.map(row=>row.id),question:analysis.nextQuestion}
   };

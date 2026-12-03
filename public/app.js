@@ -1,7 +1,7 @@
 import {roles, roleLabels, chooseRole, guestPath, accessDestination, creditsPage, landing, signInScreen, waitScene} from './entrance.js?v=13';
-import {categories, official, services, findSources, selectEvidence, sourceEvidence, mergeCatalogue} from './catalogue.js?v=11';
+import {categories, official, services, findSources, selectEvidence, sourceEvidence, mergeCatalogue, unsupportedClaimReason} from './catalogue.js?v=12';
 import {suggestedChecks, topics} from './sources.js?v=5';
-import {claimDomain, sourcesForDomain, legalSources} from './law.js?v=2';
+import {claimDomain, sourcesForDomain, legalSources} from './law.js?v=3';
 import {comparisonBasis, semesterMatch} from './comparison.js?v=1';
 
 const destinations = [
@@ -96,10 +96,10 @@ if (!history.state || typeof history.state.cursor !== 'number') {
 
 function createSession() {
   return {
-    query:'', domain:'auto', scope:'', study:'', period:'', sourceIds:[], primary:'', selected:'', reason:'', recipient:'',
+    query:'', domain:'auto', scope:'', study:'', period:'', sourceIds:[], primary:'', selected:'', selectionByAI:false, reason:'', recipient:'',
     draft:'', reviewed:false, started:false, active:'evidence', aiResult:null,
     aiLoading:false, aiError:'', confirmMessage:'', contextDirty:false, consent:false, formError:'',formErrorField:'',
-    internet:true, webSources:[], inspected:false, comparisonManual:false, comparisonReturn:null, searchReceipt:null, draftFields:null, received:{answer:'',source:'',date:''}
+    internet:true, webSources:[], inspected:false, comparisonManual:false, comparisonReturn:null, unsupportedMessage:'', searchReceipt:null, draftFields:null, received:{answer:'',source:'',date:''}
   };
 }
 
@@ -511,9 +511,9 @@ function openSource(id) {
   const next = compatible.includes(id) ? compatible : [id,...compatible].slice(0,2);
   if (session.primary !== id || !session.sourceIds.includes(id)) {
     invalidate({draft:true});
-    if (session.selected && !next.includes(session.selected)) { session.selected = ''; session.reason = ''; }
+    if (session.selected && !next.includes(session.selected)) { session.selected = ''; session.selectionByAI = false; session.reason = ''; }
   }
-  Object.assign(session,{sourceIds:next,primary:id,started:true,active:'evidence',inspected:true,comparisonManual:next.length>1,comparisonReturn:null,searchReceipt:null});
+  Object.assign(session,{sourceIds:next,primary:id,started:true,active:'evidence',inspected:true,unsupportedMessage:'',comparisonManual:next.length>1,comparisonReturn:null,searchReceipt:null});
   nav(sessionPath);
 }
 
@@ -734,7 +734,7 @@ function aiAnswer() {
     ${row.scope ? `<p class="meta">Cakupan · ${esc(row.scope)}</p>` : ''}${row.limitation ? `<p class="small muted">${esc(row.limitation)}</p>` : ''}${excerpts(row.evidenceIds)}</div>`).join('')}</section>` : excerpts(result.summary.evidenceIds.length ? result.summary.evidenceIds : result.evidence.map(row=>row.id))}
     ${result.missingInformation.length ? `<section class="callout amber kt-missing stack"><div>${stateBadge('unresolved')}<h3>Informasi yang belum jelas</h3></div><ul>${result.missingInformation.map(row=>`<li>${esc(row.description)}</li>`).join('')}</ul></section>` : ''}
     <p class="meta">${evidenceOrigin(result.retrieval.database.origin)} · ${result.retrieval.database.sourceCount} rujukan dengan bukti</p>
-    <div class="actions">${result.kt2.available || sources().length>1 ? `<button class="btn btn-secondary" type="button" data-action="tab" data-tab="compare">Bandingkan sumber</button>`:''}
+    <div class="actions">${result.kt2.available || sources().length>1 ? `<button class="btn btn-secondary" type="button" data-action="tab" data-tab="compare">${result.kt2.comparison?'Lihat Banding Konteks AI':'Bandingkan sumber'}</button>`:''}
     ${result.kt3.available ? `<button class="btn btn-secondary" type="button" data-action="tab" data-tab="confirm">Susun pertanyaan dari catatan</button>`:''}
     ${result.retrieval.internet.state!=='disabled'?'<a class="btn btn-quiet" href="#penelusuran-internet">Lihat hasil web</a>':''}<a class="btn btn-quiet" href="/informasi">Cari lagi di katalog</a></div>
     </article>`;
@@ -766,6 +766,8 @@ function evidence() {
   const keyDetails = lead ? [lead.title,lead.version].filter(Boolean).map(esc).join(' · ') : '';
   const quickProof = lead && !leadInCurrent ? `<section class="surface stack quick-proof" id="quick-proof" tabindex="-1"><div><h2>Cuplikan terkait</h2><p class="meta">${keyDetails}</p></div>${proof(lead,{url:lead.url})}</section>` : '';
   const ai = claimAiResults();
+  if (session.unsupportedMessage) return empty('Pertanyaan ini tidak bisa ditelusuri',session.unsupportedMessage,
+    '<button class="btn btn-primary" type="button" data-action="edit-claim">Ubah pertanyaan</button>','info');
   const scan = `<div id="claim-scan-slot">${claimScan()}</div>`;
   if (archive) return `<div class="stack claim-evidence-flow">${scan}<article class="surface stack source-inspection">
     <div><div class="badge-row">${badge('Dokumen historis','amber')}</div>
@@ -809,7 +811,24 @@ function refreshClaimAiResults(focusOutcome) {
   const scan = document.getElementById('claim-scan-slot');
   const results = document.getElementById('claim-ai-results');
   if (!scan || !results) return;
+  const layers = [['.claim-orbit-front',12],['.claim-orbit-back',8]];
+  const phase = !reduceMotion.matches && scan.querySelector('[data-state="pending"]')
+    ? layers.map(([selector])=>{
+      const animated = scan.querySelector(selector);
+      const value = animated ? getComputedStyle(animated).transform : 'none';
+      if (value==='none' || typeof DOMMatrixReadOnly!=='function') return null;
+      const matrix = new DOMMatrixReadOnly(value);
+      return Math.atan2(matrix.b,matrix.a)*180/Math.PI;
+    }) : [];
   scan.innerHTML = claimScan();
+  for (const [i,angle] of phase.entries()) {
+    if (!Number.isFinite(angle)) continue;
+    const [selector,travel] = layers[i];
+    scan.querySelector(selector)?.animate?.(
+      [{transform:`rotate(${angle}deg)`},{transform:`rotate(${angle+travel}deg)`}],
+      {duration:240,easing:'cubic-bezier(.22,.7,.25,1)',fill:'forwards'}
+    );
+  }
   results.outerHTML = claimAiResults();
   if (focusOutcome) scan.querySelector('.claim-scan')?.focus({preventScroll:true});
 }
@@ -841,7 +860,10 @@ function compare() {
   const evidence = first && second && !session.comparisonManual
     ? selectEvidence(sourcesForDomain(data.items,domain),session.query,session.sourceIds,session) : [];
   const basis = comparisonBasis(first,second,session.query,evidence);
-  const showPair = Boolean(first && second && (session.comparisonManual || basis==='related'));
+  const result = session.aiResult;
+  const kt2 = result?.origin==='ai' ? result.kt2.comparison : null;
+  const model = !session.contextDirty && first && second && kt2?.sourceIds.includes(first.id) && kt2?.sourceIds.includes(second.id) ? kt2 : null;
+  const showPair = Boolean(first && second && (model || session.comparisonManual || basis==='related'));
   const [a,b] = showPair ? [first,second] : [first,null];
   const options = (chosen,excluded) => `<option value="">Pilih sumber</option>${sourcePool().filter(item=>item.id!==excluded).map(item=>`<option value="${esc(item.id)}"${chosen===item.id?' selected':''}>${esc(item.title)}${item.origin==='internet'?' (Internet)':''}</option>`).join('')}`;
   const rows = [
@@ -860,19 +882,30 @@ function compare() {
     return `<div class="compare-value" role="cell"><span class="mobile-label">Sumber ${index?'B':'A'}</span>${text}
     ${match ? '<br>' + badge(match,match==='Berbeda'?'amber':match==='Sesuai'?'green':'gray') : ''}</div>`;
   }).join('')}</div>`;
+  const citations = new Map((result?.evidence ?? []).map(entry=>[entry.id,entry]));
+  const generatedRows = () => model.rows.map(({aspect,cells})=>`<div class="compare-row" role="row"><strong class="compare-aspect" role="rowheader">${esc(aspect)}</strong>${[a,b].map((item,i)=>{
+    const cell = cells[model.sourceIds.indexOf(item.id)];
+    return `<div class="compare-value" role="cell"><span class="mobile-label">Sumber ${i?'B':'A'}</span>${cell
+      ? `<p>${esc(cell.text)}</p>${cell.evidenceIds.map(id=>citations.get(id)).filter(Boolean).map(entry=>`<details class="ai-source"><summary>Bukti · ${esc(entry.location)}</summary>${sourceDetails(entry,item)}</details>`).join('')}`
+      : '<p class="muted">Tidak ditemukan di cuplikan yang diperiksa.</p>'}</div>`;
+  }).join('')}</div>`).join('');
   const sourceLabel = (item,index) => `<div class="source-card"><div class="badge-row">${badge('Sumber ' + index)}${badge(evidenceOrigin(item.origin || data.origin),item.origin==='internet'?'amber':'gray')}</div><h3>${esc(item.title)}</h3>
     <div class="actions"><button class="btn btn-secondary" type="button" data-action="inspect" data-id="${esc(item.id)}">Periksa bukti ${index}</button>${sourceLink(item,'Buka sumber ' + index)}</div></div>`;
   const selectSources = `<form class="stack" data-form="compare"><div class="form-row"><label class="field"><span>Sumber A</span><select name="a">${options(a?.id,b?.id)}</select></label><label class="field"><span>Sumber B</span><select name="b">${options(b?.id,a?.id)}</select></label></div>
     <button type="submit" class="btn btn-secondary">Bandingkan</button></form>`;
   return `<article class="surface stack"><div><h2>Banding konteks</h2><p class="muted">Cocokkan fakultas, periode, semester studi, dan pihak layanan sebelum menentukan rujukan.</p>
     ${[session.scope,session.study,session.period].some(Boolean)?`<p class="meta">Konteksmu · ${[session.scope,session.study,session.period].filter(Boolean).map(esc).join(' · ')}</p>`:''}</div>
+    ${session.unsupportedMessage ? note(session.unsupportedMessage,'amber') : session.aiLoading ? note('AI sedang menyiapkan analisis. Kamu masih bisa memeriksa rujukan yang sudah tersedia.') : ''}
+    ${data.ai && !session.aiLoading && !session.unsupportedMessage && !model ? '<div class="actions"><button class="btn btn-secondary" type="button" data-action="prepare-compare-ai">Siapkan Banding Konteks dengan AI</button></div>' : ''}
     ${a && b ? `<div class="compare-mobile-source-names" aria-label="Nama sumber yang dibandingkan"><p><strong>A</strong> ${esc(a.title)}</p><p><strong>B</strong> ${esc(b.title)}</p></div>
       ${[a,b].filter(item=>/merujuk Pedoman Akademik 2024|untuk ketentuan yang berlaku sejak/i.test(item.gap || '')).slice(0,1).map(item=>note(item.gap,'amber')).join('')}
-      ${basis==='weak' ? note('Rujukan ini dipilih manual. Belum jelas apakah keduanya membahas hal yang sama. Periksa bunyi sumber sebelum menentukan pilihan.','amber') : '<p class="small muted">Bandingkan cakupan dan periode. Sumber yang lebih baru belum tentu berlaku untuk situasimu.</p>'}
+      ${!model && basis==='weak' ? note('Rujukan ini dipilih manual. Belum jelas apakah keduanya membahas hal yang sama. Periksa bunyi sumber sebelum menentukan pilihan.','amber') : '<p class="small muted">Bandingkan cakupan dan periode. Sumber yang lebih baru belum tentu berlaku untuk situasimu.</p>'}
+      <div><h3>${model?'Perbandingan disusun AI':'Perbandingan manual'}</h3><p class="small muted">${model ? 'AI menyusun aspek dari cuplikan resmi. Buka bukti pada tiap poin untuk memeriksa konteksnya.' : result ? 'AI belum menemukan dua sumber dengan bukti yang cukup untuk dibandingkan. Tabel ini menampilkan data katalog.' : 'Tabel ini menampilkan data katalog. Jalankan analisis AI untuk perbandingan berdasarkan isi bukti.'}</p></div>
       <div class="comparison" role="table" aria-label="Perbandingan konteks">
         <div class="compare-row compare-head" role="row"><strong role="columnheader">Aspek</strong><strong role="columnheader"><span>Sumber A</span>${esc(a.title)}</strong><strong role="columnheader"><span>Sumber B</span>${esc(b.title)}</strong></div>
-        <div role="rowgroup">${[['Peran publikasi',item=>item.category || item.sourceType],...rows.slice(0,3)].map(row).join('')}</div></div>
-      <details class="note-details"><summary>Lihat pihak layanan</summary><div class="comparison comparison-secondary" role="table" aria-label="Pihak layanan">${rows.slice(3).map(row).join('')}</div></details>
+        <div role="rowgroup">${rows.slice(0,2).map(row).join('')}</div>
+        ${model ? `<div role="rowgroup" aria-label="Aspek dari bukti">${generatedRows()}</div>` : ''}</div>
+      <details class="note-details"><summary>Lihat semester, jenis dokumen, dan pihak layanan</summary><div class="comparison comparison-secondary" role="table" aria-label="Semester, jenis dokumen, dan pihak layanan">${[['Peran publikasi',item=>item.category || item.sourceType],...rows.slice(2)].map(row).join('')}</div></details>
       <details class="note-details"><summary>Lihat aspek lainnya</summary><div class="comparison comparison-secondary" role="table" aria-label="Rincian sumber">${other.map(row).join('')}</div></details>
       <div class="form-row compare-sources">${sourceLabel(a,'A')}${sourceLabel(b,'B')}</div>
       ${a.authority!==b.authority ? note('Fungsi publikasinya berbeda. Aturan memuat ketentuan; pengumuman atau panduan bisa menjelaskan pelaksanaannya. Cek isi keduanya.') : ''}
@@ -932,6 +965,8 @@ function composeDraft() {
 }
 
 function confirm() {
+  if (session.unsupportedMessage) return empty('Tidak ada draf untuk pertanyaan ini',session.unsupportedMessage,
+    '<button class="btn btn-primary" type="button" data-action="edit-claim">Ubah pertanyaan</button>','info');
   const recipient = services.find(item=>item.id===session.recipient);
   const options = pickRecipients();
   return `<article class="surface stack"><div><h2>Bantuan konfirmasi</h2><p class="muted">Pilih pihak yang sesuai, susun pertanyaan, lalu tinjau penerima dan isi.</p></div>
@@ -1159,7 +1194,7 @@ function saveChoice(form) {
   if (selected !== session.selected) { session.draft = ''; session.draftFields = null; }
   session.reviewed = false;
   session.confirmMessage = '';
-  Object.assign(session,{selected, reason});
+  Object.assign(session,{selected,reason,selectionByAI:selected===session.selected && session.selectionByAI});
   if (session.recipient && !session.draft) session.draft = makeDraft();
 }
 
@@ -1189,8 +1224,18 @@ async function analyze() {
       session.aiResult = output.result;
       session.webSources = output.result.retrieval.internet.items;
       const usable = new Set(sourcePool().map(item=>item.id));
-      session.sourceIds = [...new Set([...session.sourceIds,...output.result.kt2.sourceIds])].filter(id=>usable.has(id)).slice(0,2);
-      if (!usable.has(session.primary)) session.primary = session.sourceIds[0] || '';
+      const recommended = output.result.kt2.comparison?.sourceIds ?? [];
+      const preferred = !session.comparisonManual && recommended.length===2 && recommended.every(id=>usable.has(id))
+        ? recommended : [...session.sourceIds,...output.result.kt2.sourceIds];
+      session.sourceIds = [...new Set(preferred)].filter(id=>usable.has(id)).slice(0,2);
+      if (!session.sourceIds.includes(session.primary)) session.primary = session.sourceIds[0] || '';
+      if (session.selectionByAI || (session.selected && session.selected!=='undecided' && !session.sourceIds.includes(session.selected))) {
+        Object.assign(session,{selected:'',selectionByAI:false,reason:'',draft:'',draftFields:null});
+      }
+      const initialChoice = output.result.kt2.comparison?.recommendation?.sourceId;
+      if (!session.comparisonManual && !session.selected && initialChoice && session.sourceIds.includes(initialChoice)) {
+        Object.assign(session,{selected:initialChoice,selectionByAI:true,draft:'',draftFields:null,reviewed:false,confirmMessage:''});
+      }
       if (session.recipient && !session.draftFields) session.draft = makeDraft();
     }
   } catch (error) {
@@ -1202,6 +1247,7 @@ async function analyze() {
         if (session.active === 'evidence' && session.searchReceipt) session.searchReceipt.sweep = true;
         const wasWaiting = document.activeElement?.id === 'tab-evidence' || document.activeElement?.dataset.action === 'cancel-ai';
         if (session.active === 'evidence') refreshClaimAiResults(wasWaiting);
+        else if (session.active==='compare' && !document.activeElement?.closest('#claim-panel')) updateClaimPanel();
         const button = document.querySelector('[data-form="claim"] button[value="ai"]');
         if (button) {
           button.disabled = false;
@@ -1283,6 +1329,18 @@ document.addEventListener('click', event => {
         document.getElementById(control.id)?.focus({preventScroll:true});
         break;
       case 'topic': startTopic(Number(index)); break;
+      case 'prepare-compare-ai': {
+        const field = document.querySelector('#query');
+        const composer = field?.closest('.claim-composer');
+        if (composer) composer.open = true;
+        const ai = document.querySelector('.claim-ai');
+        if (ai) ai.open = true;
+        const next = !field?.value?.trim() ? field : document.querySelector('#ai-consent:checked') ?
+          ai?.querySelector('button[value="ai"]') : document.getElementById('ai-consent');
+        next?.focus({preventScroll:true});
+        scrollTarget(next,'center');
+        break;
+      }
       case 'edit-claim': {
         const field = document.querySelector('#query');
         const composer = field?.closest('.claim-composer');
@@ -1312,7 +1370,7 @@ document.addEventListener('click', event => {
         const ids = [...marked];
         if (ids.length !== 2) break;
         invalidate({draft:true});
-        Object.assign(session,{sourceIds:ids,primary:ids[0],selected:'',reason:'',started:true,active:'compare',comparisonManual:true});
+        Object.assign(session,{sourceIds:ids,primary:ids[0],selected:'',selectionByAI:false,reason:'',started:true,active:'compare',unsupportedMessage:'',comparisonManual:true});
         if (session.recipient) session.draft = makeDraft();
         marked.clear();
         nav(sessionPath);
@@ -1350,6 +1408,7 @@ document.addEventListener('click', event => {
         const next = [first,id].filter(Boolean);
         if (next.join()!==session.sourceIds.join()) {
           session.selected = '';
+          session.selectionByAI = false;
           session.reason = '';
           session.reviewed = false;
           session.confirmMessage = '';
@@ -1495,6 +1554,15 @@ document.addEventListener('submit', event => {
         claimError('Masukkan pertanyaan atau pilih satu dokumen dari portal.','query');
         return;
       }
+      const unsupportedMessage = unsupportedClaimReason(query);
+      if (unsupportedMessage) {
+        invalidate({draft:true,web:true});
+        Object.assign(session,{sourceIds:[],primary:'',selected:'',selectionByAI:false,reason:'',started:true,active:'evidence',contextDirty:false,
+          formError:'',formErrorField:'',unsupportedMessage,comparisonManual:false,searchReceipt:null,archivedMatch:''});
+        render('tab-evidence');
+        focusClaimPanel();
+        return;
+      }
       const domain = claimDomain(session.domain,[query,scope].join(' '));
       const candidates = sourcePool().filter(item=>intent !== 'search' || item.origin !== 'internet');
       const matched = query ? findSources(sourcesForDomain(candidates,domain),query) : sources();
@@ -1507,11 +1575,11 @@ document.addEventListener('submit', event => {
       if ((intent === 'search' && (session.aiResult || session.aiLoading || session.aiError)) || ids.join() !== session.sourceIds.join() || session.contextDirty) {
         invalidate({draft:true,web:intent==='search'});
         if (session.contextDirty || ids.join() !== session.sourceIds.join()) {
-          Object.assign(session,{selected:'',reason:''});
+          Object.assign(session,{selected:'',selectionByAI:false,reason:''});
         }
       }
       Object.assign(session,{query,scope,study,period,sourceIds:ids,contextDirty:false,formError:'',inspected:false,
-        formErrorField:'',comparisonManual:false,primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence',
+        formErrorField:'',unsupportedMessage:'',comparisonManual:false,primary:ids.includes(session.primary) ? session.primary : ids[0] ?? '',started:true,active:'evidence',
         searchReceipt:{count:ids.length,sweep:intent==='search'},comparisonReturn:null,archivedMatch});
       if (session.recipient && !session.draft) session.draft = makeDraft();
       if (intent === 'ai') analyze();
@@ -1529,7 +1597,7 @@ document.addEventListener('submit', event => {
         const result = session.aiResult;
         invalidate({draft:true});
         session.aiResult = result;
-        Object.assign(session,{sourceIds:[a,b],primary:a,selected:'',reason:'',started:true,comparisonReturn:null,searchReceipt:null});
+        Object.assign(session,{sourceIds:[a,b],primary:a,selected:'',selectionByAI:false,reason:'',started:true,comparisonReturn:null,searchReceipt:null});
         if (session.recipient) session.draft = makeDraft();
       }
       session.comparisonManual = true;
@@ -1645,7 +1713,7 @@ document.addEventListener('change', event => {
     case 'domain':
       session.domain = input.value;
       invalidate({draft:true,web:true});
-      Object.assign(session,{scope:'',study:'',period:'',sourceIds:[],primary:'',selected:'',reason:'',recipient:'',started:false,active:'evidence',contextDirty:true,inspected:false});
+      Object.assign(session,{scope:'',study:'',period:'',sourceIds:[],primary:'',selected:'',selectionByAI:false,reason:'',recipient:'',started:false,active:'evidence',contextDirty:true,inspected:false});
       render();
       document.querySelector('[data-change="domain"]:checked')?.focus({preventScroll:true});
       break;

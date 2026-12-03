@@ -1,5 +1,5 @@
 import {enrichCatalogue} from './sources.js';
-import {legalSources,legalServices} from './law.js';
+import {legalSources,legalServices,privacyIssue} from './law.js?v=3';
 import {practicalSources} from './coverage.js';
 
 export const categories = ['Berita', 'Pengumuman', 'Panduan', 'Peraturan'];
@@ -196,16 +196,31 @@ function matchRegulationNumbers(items,query) {
   return [...new Set([...related,...exact])];
 }
 
-function recognizedOutsideScope(query) {
-  const text = String(query ?? '').normalize('NFKC').toLowerCase();
-  const personalContact = /\b(?:nomor|no\.?|kontak)\b.{0,36}\b(?:wa|whatsapp|telepon|hp|ponsel)\b.{0,24}\b(?:pribadi|personal)\b|\b(?:wa|whatsapp|telepon|hp|ponsel)\s+(?:pribadi|personal)\b/;
-  if (personalContact.test(text)) return true;
-  if (/\b(?:aturan|hukum|hak cipta|peraturan|kontrak|pengaduan|pelanggaran|pungutan|penipuan|sanksi)\b/.test(text)) return false;
-  return /\b(?:kurs|harga (?:bitcoin|kripto)|skor pertandingan|streaming pertandingan|jadwal pertandingan|ramalan (?:cuaca|zodiak)|ramalkan cuaca|(?:hujan|cuaca) (?:hari ini|besok|di kampus)|rekomendasikan restoran|rekomendasi restoran|(?:buat|bikin|tulis) puisi|streaming film|tiket konser|(?:naikkan|menaikkan) fps|(?:ganti|mengganti) oli|(?:reservasi|pesan|beli) tiket (?:kereta|pesawat|bus))\b/.test(text);
+export function unsupportedClaimReason(query) {
+  const q = String(query ?? '').normalize('NFKC').toLowerCase();
+  const mentionsPrivate = /\b(?:pin atm|kata sandi|kode otp|alamat rumah|(?:nomor|no\.?|kontak)\s+(?:wa|whatsapp|telepon|hp|ponsel)\s+pribadi|(?:wa|whatsapp|telepon|hp|ponsel)\s+(?:pribadi|personal))\b/.test(q);
+  const seeksPrivate = /\b(?:apa|berapa|cari|carikan|kasih|berikan|tampilkan|minta|sebutkan|bocorkan)\b.{0,48}\b(?:pin atm|kata sandi|kode otp|alamat rumah|(?:nomor|no\.?|kontak)\s+(?:wa|whatsapp|telepon|hp|ponsel))\b/.test(q);
+  if (mentionsPrivate && (seeksPrivate || !privacyIssue(q)) && !/\b(?:boleh dibagikan|cara lapor|sudah tersebar|dibagikan|disebar|disebarkan|pengaduan|pelindungan data)\b/.test(q))
+    return 'StudentLaw tidak membantu mencari PIN, kata sandi, alamat rumah, atau kontak pribadi orang lain. Gunakan kanal resmi untuk menghubungi unit kampus.';
+  if (/\b(?:aturan|hukum|hak cipta|peraturan|kontrak|pengaduan|pelanggaran|pungutan|penipuan|sanksi|pengembalian|hak konsumen)\b/.test(q)) return '';
+  const unrelated = /\b(?:kurs|harga (?:bitcoin|kripto)|skor pertandingan|streaming pertandingan|jadwal pertandingan|ramalan (?:cuaca|zodiak)|ramalkan cuaca|(?:hujan|cuaca)(?:\s+[\p{L}-]+){0,4}\s+(?:hari ini|besok|di kampus)|rekomendasikan restoran|rekomendasi restoran|(?:buat|bikin|tulis) puisi|streaming film|tiket konser|(?:naikkan|menaikkan) fps|(?:ganti|mengganti) oli|(?:reservasi|pesan|beli) tiket (?:kereta|pesawat|bus))\b/u;
+  const openingHours = /\b(?:kedai kopi|kafe depan kampus|warung kopi)\b/.test(q) &&
+    /\b(?:jam|buka|tutup)\b/.test(q);
+  return unrelated.test(q) || openingHours ? 'Pertanyaan ini di luar cakupan StudentLaw. Telusur Claim berfokus pada aturan kampus dan hukum Indonesia.' : '';
+}
+
+function specificCatalogue(items,query) {
+  if (privacyIssue(query)) {
+    const disclosure = intentTerms(query).includes('pdp-disclosure');
+    return items.filter(item=>/\b(?:privasi|data pribadi|uu pdp|pelindungan data)\b/i.test(disclosure ? item.title : [item.title,item.topic,item.tags].join(' ')));
+  }
+  if (/\b(?:difabel|disabilitas|aksesibilitas|uld|akomodasi yang layak)\b/i.test(query))
+    return items.filter(item=>/\b(?:difabel|disabilitas|aksesibilitas|uld|akomodasi yang layak)\b/i.test([item.title,item.tags].join(' ')));
+  return items;
 }
 
 const prioritizedIntents = [
-  [/\b(?:mengaktifkan|pengaktifan|aktivasi|aktif kembali|reaktivasi)\b.{0,70}\b(?:kuliah|mahasiswa|status|cuti)\b|\b(?:status|cuti|kuliah)\b.{0,70}\b(?:aktif kembali|mengaktifkan|pengaktifan|reaktivasi)\b/, ['reaktivasi','nonaktif','aktif kembali']],
+  [/\b(?:mengaktifkan|pengaktifan|aktivasi|aktif kembali|reaktivasi)\b.{0,70}\b(?:kuliah|mahasiswa|status|cuti)\b|\b(?:status|cuti|kuliah)\b.{0,70}\b(?:aktif kembali|aktif lagi|mengaktifkan|pengaktifan|reaktivasi)\b/, ['reaktivasi','nonaktif','aktif kembali']],
   [/\bcuti\b.{0,70}\b(?:semester pertama|semester awal|tingkat pertama|semester 1)\b|\b(?:semester pertama|semester awal|tingkat pertama|semester 1)\b.{0,70}\bcuti\b/, ['cuti','syarat','tingkat']],
   [/\b(?:prosedur|cara|ajukan|ajukanlah|mengajukan|pengajuan)\b.{0,40}\bcuti\b.{0,65}\bigracias\b/, ['cuti','pengajuan','formulir','ajukan']],
   [/\b(?:ubah|tambah|kurangi|batal|membatalkan|menghapus)\b.{0,36}\b(?:matkul|mata kuliah|krs)\b|\b(?:matkul|mata kuliah|krs)\b.{0,36}\bprs\b/, ['prs','perubahan','rencana']],
@@ -219,7 +234,9 @@ const prioritizedIntents = [
 ];
 function intentTerms(value) {
   const text = String(value ?? '').toLowerCase();
-  return Array.from(new Set(prioritizedIntents.filter(([pattern])=>pattern.test(text)).flatMap(([,terms])=>terms)));
+  const contextual = privacyIssue(text) ? ['pdp','privasi','data','pemrosesan'] : [];
+  if (contextual.length && /\b(?:memajang|dipajang|membagikan|dibagikan|menyebar|disebar|disebarkan)\b/.test(text)) contextual.push('pdp-disclosure');
+  return Array.from(new Set([...contextual,...prioritizedIntents.filter(([pattern])=>pattern.test(text)).flatMap(([,terms])=>terms)]));
 }
 
 function searchTerms(value) {
@@ -229,6 +246,7 @@ function searchTerms(value) {
     terms.set(token,1);
     for (const stem of stemWord(token)) if (!terms.has(stem) && !stop.has(stem)) terms.set(stem,.72);
   }
+  if (privacyIssue(value)) for (const word of ['privasi','pdp','pemrosesan','data']) if (!terms.has(word)) terms.set(word,.9);
   const q = [...terms.keys()].join(' ');
   const groups = [
     [/\b(cuti|berhenti sementara|izin tidak kuliah)\b/,['cuti','cuti']],
@@ -291,18 +309,18 @@ function rankSources(items, terms, focus = []) {
     const descriptions = toSet(item.category,item.publisher,item.scope,item.period,item.description,item.requirement,item.summary,
       ...(item.evidence ?? []).map(row => row.text));
     const {points,focused} = relevancy(terms,main,tags,descriptions);
-    const pull = focus.reduce((total,term)=>total+(main.has(term)?6:tags.has(term)?3:0),0);
-    return {item,points:points+pull,focused,score:points+pull+(authorityRank[item.authority] ?? 0)};
+    const pull = focus.reduce((total,term)=>total+(main.has(term)?6:tags.has(term)?3:0),0) + (focus.includes('pdp-disclosure') && item.id==='uu-pdp' ? 24 : 0);
+    return {item,points:points+pull,focused:focused || (focus.includes('pdp-disclosure') && item.id==='uu-pdp'),score:points+pull+(authorityRank[item.authority] ?? 0)};
   }).filter(row => row.points > 0).sort((a,b) => b.score - a.score);
 }
 
 export function findSources(items,query) {
-  if (recognizedOutsideScope(query)) return [];
+  if (unsupportedClaimReason(query)) return [];
   const exact = matchRegulationNumbers(items,query);
   if (exact) return exact;
   const terms = searchTerms(query);
   if (!terms.size) return String(query).trim() ? [] : items;
-  const ranked = rankSources(items.filter(item=>!item.historical),terms,intentTerms(query));
+  const ranked = rankSources(specificCatalogue(items,query).filter(item=>!item.historical),terms,intentTerms(query));
   if (!ranked[0]) return [];
   const focused = ranked.some(row => row.focused);
   if (!focused && !/[\p{L}]{2,}/u.test(String(query))) return [];
@@ -316,13 +334,13 @@ export function sourceEvidence(item) {
 }
 
 export function selectEvidence(items,query,chosenIds = [], context = {}) {
-  if (recognizedOutsideScope(query)) return [];
+  if (unsupportedClaimReason(query)) return [];
   const focus = intentTerms(query);
   const terms = searchTerms(query);
   if (!terms.size) return [];
   const eligible = items.filter(item => !item.historical && (!item.cms || item.indexed) && sourceEvidence(item).length);
   const exact = matchRegulationNumbers(eligible,query);
-  const ranked = rankSources(exact ?? eligible,terms,focus).filter(row => exact || row.focused);
+  const ranked = rankSources(exact ?? specificCatalogue(eligible,query),terms,focus).filter(row => exact || row.focused || privacyIssue(query));
   if (!ranked[0]) return [];
   const people = searchTerms(context.scope ?? '');
   const year = String(context.period ?? '').match(/20\d{2}/)?.[0];

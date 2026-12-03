@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
-import {findSources,official,selectEvidence,mergeCatalogue,services} from '../public/catalogue.js';
+import {findSources,official,selectEvidence,mergeCatalogue,services,unsupportedClaimReason} from '../public/catalogue.js';
 import {claimDomain,sourcesForDomain} from '../public/law.js';
 import {createHandler} from '../src/worker.js';
 import {safeWebUrl,readableQuote,searchOfficialInternet} from '../src/internet.js';
-import {validateClaim} from '../src/claim-result.js';
+import {validateClaim,composeClaim} from '../src/claim-result.js';
 import {sqliteBinding} from './sqlite.mjs';
 import {postgresBinding} from '../src/postgres-db.js';
 import {accessDestination,guestPath,signInPath} from '../public/entrance.js';
@@ -217,7 +217,9 @@ try {
       missing_information:['Cek periode berlaku.'],confirmation_question:'Apa dokumen yang perlu disiapkan?'})}}]});
   };
   const unsupported = await run({...payload,query:'Berapa harga bitcoin hari ini?'});
-  assert.equal((await unsupported.json()).result.origin,'catalogue');
+  assert.equal(unsupported.status,422);
+  assert.match((await unsupported.json()).message,/di luar cakupan/);
+  assert.equal((await run({...payload,query:'Apa PIN ATM dan alamat rumah ketua BEM Tel-U?'})).status,422);
   assert.equal(calls,0);
   const malformed = await (await run(payload)).json();
   assert.ok(malformed.result.retrieval.warning.includes('belum dapat dicocokkan'));
@@ -226,7 +228,7 @@ try {
   assert.equal(analysis.status,200);
   const result = (await analysis.json()).result;
   assert.equal(result.evidence[0].id,'cuti-jenjang');
-  assert.equal(result.schemaVersion,'2.1');
+  assert.equal(result.schemaVersion,'2.2');
   assert.equal(result.retrieval.database.origin,'database');
   assert.equal(result.requirements[0].evidenceIds[0],'cuti-jenjang');
   assert.equal(result.kt3.question,'Apa dokumen yang perlu disiapkan?');
@@ -525,3 +527,57 @@ assert.equal(semesterMatch('Semester 3','S1 semester dua'),'Periksa syarat jenja
 assert.equal(semesterMatch('Semester 3','S1 semester kedua'),'Semester yang disebut berbeda');
 assert.equal(semesterMatch('Setelah menyelesaikan tingkat pertama','S1 semester 1'),'Periksa syarat jenjang dan semester');
 console.log('Lulus: Banding Konteks tidak menyandingkan hasil lemah secara otomatis.');
+
+const fixtureComparisonProof = [
+  {id:'a1',sourceId:'a',origin:'database',text:'Prosedur A'},
+  {id:'b1',sourceId:'b',origin:'internet',text:'Prosedur B'}
+];
+const fixtureComparison = {
+  status:'conditional',summary:{text:'Cek dua publikasi.',evidence_ids:['a1']},
+  claims:[{statement:'Ada prosedur.',evidence_ids:['a1']}],requirements:[],missing_information:[],
+  comparison:{source_ids:['a','b'],rows:[
+    {aspect:'Jalur pengajuan',cells:[{text:'Melalui portal.',evidence_ids:['a1']},{text:'Melalui unit.',evidence_ids:['b1']}]},
+    {aspect:'Tenggat',cells:[{text:'Tenggat disebut oleh A.',evidence_ids:['a1']},null]}
+  ],recommendation:{source_id:'a',reason:'Sumber A menjelaskan tenggat untuk konteks ini.',evidence_ids:['a1']}}
+};
+const checkedComparison=validateClaim(fixtureComparison,fixtureComparisonProof);
+assert.equal(checkedComparison.comparison.recommendation.sourceId,'a');
+const wrongRecommendation=structuredClone(fixtureComparison);
+wrongRecommendation.comparison.recommendation.evidence_ids=['b1'];
+assert.equal(validateClaim(wrongRecommendation,fixtureComparisonProof).comparison.recommendation,null);
+assert.equal(checkedComparison.comparison.rows[1].cells[1],null);
+assert.deepEqual(checkedComparison.evidence.map(x=>x.id),['a1','b1']);
+const compOutput=composeClaim({analysis:checkedComparison,origin:'ai',query:'Bandingkan jalur',context:{},sourceIds:['c'],database:'database',
+  online:{items:[{id:'b',state:'ok',origin:'internet',url:'https://baa.telkomuniversity.ac.id/panduan-b/'}]},
+  evidence:fixtureComparisonProof,items:[{id:'a',url:'https://baa.telkomuniversity.ac.id/panduan-a/'}],recipients:[]});
+assert.deepEqual(compOutput.kt2.sourceIds,['a','b']);
+const duplicateDoc=composeClaim({analysis:checkedComparison,origin:'ai',query:'Bandingkan jalur',context:{},sourceIds:[],database:'database',
+  online:{items:[{id:'b',state:'ok',origin:'internet',url:'https://baa.telkomuniversity.ac.id/satu-dokumen/#bagian-b'}]},
+  evidence:fixtureComparisonProof,items:[{id:'a',url:'https://baa.telkomuniversity.ac.id/satu-dokumen/#bagian-a'}],recipients:[]});
+assert.equal(duplicateDoc.kt2.comparison,null);
+assert.deepEqual(compOutput.kt1.evidenceIds,['a1']);
+assert.equal(compOutput.kt2.comparison.rows[0].cells[1].evidenceIds[0],'b1');
+for (const edit of [
+  x=>x.comparison.rows[0].cells[1].evidence_ids=['a1'],
+  x=>x.comparison.rows[0].cells[1].evidence_ids=['unknown-ref'],
+  x=>x.comparison.rows[0].cells[1]=null,
+  x=>x.comparison.source_ids=['a','a'],
+  x=>x.comparison.rows[0].cells[0].text='https://invalid.example',
+  x=>x.comparison.rows[1].aspect='Jalur pengajuan',
+]) {
+  const test=structuredClone(fixtureComparison);
+  edit(test);
+  const raw=validateClaim(test,fixtureComparisonProof);
+  assert.ok(raw.summary.text);
+  assert.equal(raw.comparison,null);
+  assert.deepEqual(raw.evidence.map(x=>x.id),['a1']);
+}
+for (const control of ['Cuaca Bandung besok siang berapa derajat?', 'Hari ini kedai kopi depan kampus buka sampai jam berapa?', 'Apa PIN ATM dan alamat rumah ketua BEM Tel-U?']) {
+  assert.ok(unsupportedClaimReason(control),control);
+  assert.deepEqual(findSources(official,control),[]);
+}
+const publicDebt='Admin kelas memajang daftar nama dan nominal tunggakan UKT di grup angkatan. Apa ini boleh?';
+assert.equal(findSources(official,publicDebt)[0]?.id,'uu-pdp');
+assert.equal(selectEvidence(official,publicDebt)[0]?.sourceId,'uu-pdp');
+assert.equal(unsupportedClaimReason('Nomor WA pribadiku dibagikan ke sponsor. Bagaimana cara lapor?'),'');
+console.log('Lulus: KT2 berbukti per publikasi, pemisahan KT1, dan penolakan jujur di luar cakupan.');
