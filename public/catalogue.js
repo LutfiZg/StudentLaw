@@ -214,6 +214,9 @@ function specificCatalogue(items,query) {
     const disclosure = intentTerms(query).includes('pdp-disclosure');
     return items.filter(item=>/\b(?:privasi|data pribadi|uu pdp|pelindungan data)\b/i.test(disclosure ? item.title : [item.title,item.topic,item.tags].join(' ')));
   }
+  const intents = intentTerms(query);
+  if (intents.includes('cuti') && intents.includes('tingkat') && !/\b(?:beasiswa|biaya|bpp|ukt|aktif lagi|aktif kembali)\b/i.test(query))
+    return items.filter(item=>/\bcuti\b/i.test(item.title));
   if (/\b(?:difabel|disabilitas|aksesibilitas|uld|akomodasi yang layak)\b/i.test(query))
     return items.filter(item=>/\b(?:difabel|disabilitas|aksesibilitas|uld|akomodasi yang layak)\b/i.test([item.title,item.tags].join(' ')));
   return items;

@@ -584,6 +584,7 @@ console.log('Lulus: KT2 berbukti per publikasi, pemisahan KT1, dan penolakan juj
 
 try {
   let calls = 0;
+  let malformedFirst = false;
   globalThis.fetch = async (url,opts) => {
     assert.equal(url,ai.AI_API_URL);
     const input=JSON.parse(JSON.parse(opts.body).messages[1].content);
@@ -592,6 +593,7 @@ try {
       const a=input.evidence.find(row=>row.source_id==='pedoman-cuti-2026');
       const b=input.evidence.find(row=>row.source_id==='cuti-akademik');
       assert.ok(a && b,'Evidence must include the two sources before the second pass');
+      if (malformedFirst) return Response.json({choices:[{message:{content:'{'} }]});
       return Response.json({choices:[{message:{content:JSON.stringify({status:'conditional',summary:{text:'Kedua sumber membahas cuti.',evidence_ids:[a.id,b.id]},
         claims:[{statement:'Pedoman dan panduan menyebut syarat tingkat awal.',evidence_ids:[a.id,b.id]}],requirements:[],missing_information:[],comparison:null})}}]});
     }
@@ -609,5 +611,25 @@ try {
   assert.equal(calls,2);
   assert.equal(improved.kt2.comparison.rows[0].aspect,'Syarat cuti');
   assert.equal(improved.kt2.comparison.recommendation.sourceId,'pedoman-cuti-2026');
+  malformedFirst = true;
+  calls = 0;
+  const partial = await run({...payload,query:'Apakah mahasiswa S1 semester pertama bisa cuti? Bandingkan Pedoman Akademik dan panduan cuti.',sourceIds:['pedoman-cuti-2026','cuti-akademik'],compare:true,internet:false},'malformed-kt2');
+  const partialResult=(await partial.json()).result;
+  assert.equal(partial.status,200);
+  assert.equal(calls,2);
+  assert.match(partialResult.retrieval.warning,/Ringkasan AI belum dapat diverifikasi/);
+  assert.equal(partialResult.kt2.comparison.rows[0].aspect,'Syarat cuti');
 } finally {globalThis.fetch = realFetch;}
 console.log('Lulus: satu pengulangan KT2 terfokus bila analisis awal melewatkan tabel.');
+
+const noChoice=structuredClone(checkedComparison);
+noChoice.comparison.recommendation=null;
+const itemA={id:'a',scope:'Universitas',authority:'regulation',category:'Peraturan',effective:'2026-07-10',url:'https://baa.telkomuniversity.ac.id/aturan-a/'};
+const itemB={id:'b',scope:'Universitas',authority:'procedure',category:'Panduan',url:'https://baa.telkomuniversity.ac.id/panduan-b/'};
+const choiceArgs={analysis:noChoice,origin:'ai',query:'Boleh mengajukan cuti?',context:{period:'2026/2027'},sourceIds:[],
+  database:'database',online:{items:[]},evidence:fixtureComparisonProof,items:[itemA,itemB],recipients:[]};
+assert.equal(composeClaim(choiceArgs).kt2.comparison.recommendation.sourceId,'a');
+assert.equal(composeClaim({...choiceArgs,context:{period:'2025/2026'}}).kt2.comparison.recommendation,null);
+assert.equal(composeClaim({...choiceArgs,query:'Cara mengajukan cuti?'}).kt2.comparison.recommendation,null);
+assert.equal(composeClaim({...choiceArgs,items:[itemA,{...itemB,scope:'Fakultas lain'}]}).kt2.comparison.recommendation,null);
+console.log('Lulus: pilihan awal hanya dari bukti yang cocok, bukan sekadar sumber terbaru.');

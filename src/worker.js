@@ -354,16 +354,24 @@ async function analyze(request,env,ctx = {}) {
     analysis = validateClaim(parsed,modelEvidence);
   } catch {
     console.warn('studentlaw.model.invalid_json');
-    return invalidResult();
   }
-  if (!analysis) return invalidResult();
+  if (!analysis && !asksToCompare) return invalidResult();
+  const acceptedPrimary = Boolean(analysis);
+  const backup = primary[0] ?? modelEvidence[0];
+  // A malformed general answer must not block a separate, evidence-grounded table.
+  // Preserve the original excerpt instead of displaying unverified generated prose.
+  const comparisonBase = acceptedPrimary ? parsed : {
+    status:'insufficient',
+    summary:{text:backup?.text || 'Periksa publikasi sumber.',evidence_ids:backup ? [backup.id] : []},
+    claims:[],requirements:[],missing_information:[],
+  };
   const online = await webTask;
   // Answer stays available if the short, targeted comparison pass fails. We only
   // do this when comparison was requested and two publications have real snippets.
-  if (asksToCompare && !analysis.comparison && Date.now()-startedAt < 22300) {
+  if (asksToCompare && !analysis?.comparison && Date.now()-startedAt < 22300) {
     const available = new Map([...scoped,...online.items].filter(item=>!item.historical && (!item.state || item.state==='ok')).map(item=>[item.id,item]));
-    const cited = new Set(analysis.evidence.map(row=>row.sourceId));
-    const priority = [...new Set([...suppliedIds.filter(id=>cited.has(id)),...cited,...explicit])];
+    const cited = new Set((analysis?.evidence ?? []).map(row=>row.sourceId));
+    const priority = [...new Set([...suppliedIds.filter(id=>cited.has(id)),...cited,...explicit,...modelEvidence.map(row=>row.sourceId)])];
     const pair = [];
     const urls = new Set();
     for (const id of priority) {
@@ -393,15 +401,17 @@ async function analyze(request,env,ctx = {}) {
           const content = (await second.json()).choices?.[0]?.message?.content;
           const table = typeof content==='string' ? JSON.parse(content.trim().replace(/^\`\`\`(?:json)?\s*|\s*\`\`\`$/gi,'')) : null;
           if (table) {
-            const improved = validateClaim({...parsed,comparison:{...table,source_ids:pair.map(x=>x.id)}},modelEvidence);
+            const improved = validateClaim({...comparisonBase,comparison:{...table,source_ids:pair.map(x=>x.id)}},modelEvidence);
             if (improved?.comparison) analysis = improved;
           }
         } else await second.body?.cancel().catch(()=>{});
       } catch { /* Keep the first answer and manual-source fallback. */ }
     }
   }
+  if (!analysis) return invalidResult();
   return output({result:composeClaim({analysis,origin:'ai',query,context,sourceIds:compareIds,
-    database,online,evidence,items,recipients:recipientHints})});
+    database,online,evidence,items,recipients:recipientHints,
+    warning:acceptedPrimary ? '' : 'Ringkasan AI belum dapat diverifikasi. Cuplikan sumber asli tetap ditampilkan.'})});
 }
 
 export function createHandler(assets) {

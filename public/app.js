@@ -1,5 +1,5 @@
 import {roles, roleLabels, chooseRole, guestPath, accessDestination, creditsPage, landing, signInScreen, waitScene} from './entrance.js?v=13';
-import {categories, official, services, findSources, selectEvidence, sourceEvidence, mergeCatalogue, unsupportedClaimReason} from './catalogue.js?v=12';
+import {categories, official, services, findSources, selectEvidence, sourceEvidence, mergeCatalogue, unsupportedClaimReason} from './catalogue.js?v=13';
 import {suggestedChecks, topics} from './sources.js?v=5';
 import {claimDomain, sourcesForDomain, legalSources} from './law.js?v=3';
 import {comparisonBasis, semesterMatch} from './comparison.js?v=1';

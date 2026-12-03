@@ -97,10 +97,27 @@ export function composeClaim({analysis,origin,query,context,sourceIds,database,o
     try { const url = new URL(item.url); return (url.origin + url.pathname.replace(/\/$/,'') + url.search).toLowerCase(); }
     catch { return ''; }
   };
-  const comparison = origin==='ai' && comparedItems.length===2 &&
+  let comparison = origin==='ai' && comparedItems.length===2 &&
       comparedItems.every(item=>item && (!item.state || item.state==='ok') && !item.historical) &&
       publicationKey(comparedItems[0]) && publicationKey(comparedItems[1]) && publicationKey(comparedItems[0])!==publicationKey(comparedItems[1])
     ? analysis.comparison : null;
+  // For a question about a rule, a checked regulation is a sensible starting
+  // point ahead of a same-scope FAQ. Don't infer a winner from recency alone.
+  if (comparison && !comparison.recommendation && /\b(?:boleh|dilarang|persyaratan|ketentuan|dasar hukum|aturan)\b/i.test(query) &&
+      !/\b(?:cara mengajukan|langkah pengajuan|prosedur pengajuan)\b/i.test(query)) {
+    const index = comparedItems.findIndex(item=>item.authority==='regulation');
+    if (index!==-1) {
+      const rule = comparedItems[index], guide = comparedItems[1-index];
+      const contextYear = (context.period || query.match(/\b20\d{2}\s*\/\s*20\d{2}\b/)?.[0] || '').match(/20\d{2}/)?.[0];
+      const appliesByThen = rule.effective && rule.effective<=new Date().toISOString().slice(0,10) &&
+        (!contextYear || rule.effective.slice(0,4)<=contextYear);
+      const joint = comparison.rows.find(row=>row.cells[0] && row.cells[1]);
+      if (guide.authority!=='regulation' && ['Panduan','Pengumuman'].includes(guide.category) &&
+          rule.scope && guide.scope===rule.scope && appliesByThen && joint) {
+        comparison = {...comparison,recommendation:{sourceId:rule.id,reason:'Buka ketentuan resmi lebih dahulu. Panduan bisa membantu memeriksa pelaksanaannya.',evidenceIds:joint.cells[index].evidenceIds}};
+      }
+    }
+  }
   const answerEvidenceIds = new Set([...analysis.summary.evidenceIds,...analysis.claims.flatMap(row=>row.evidenceIds),...analysis.requirements.flatMap(row=>row.evidenceIds)]);
   return {
     schemaVersion:'2.2',origin,query,context,status:analysis.status,summary:analysis.summary,
